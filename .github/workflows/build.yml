@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -15,16 +18,36 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # Instala exatamente os pacotes necessarios (sem o pacote obsoleto 'tools',
+      # que quebrava o setup-android@v3 com "Failed to find package 'tools'").
       - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
 
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
       - name: Build
-        run: gradle assembleRelease --no-daemon
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Renomeia o APK
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/*.apk dist/DialogMaker64-${{ github.run_number }}.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: DialogMaker64-apk
-          path: app/build/outputs/apk/release/*.apk
+          path: dist/*.apk
+
+      - name: Publica Release
+        if: success()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Dialog Maker x64 (build ${{ github.run_number }})
+          files: dist/*.apk
+          body: |
+            APK do Dialog Maker x64 gerado automaticamente pelo GitHub Actions.
+            Commit: ${{ github.sha }}

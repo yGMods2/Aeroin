@@ -1,9 +1,7 @@
 package botX.rahat.dialog;
 
 import android.Manifest;
-import android.app.Activity;
-import android.app.AlertDialog;
-import android.content.DialogInterface;
+import android.animation.ValueAnimator;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -15,42 +13,58 @@ import android.text.InputType;
 import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.LayoutInflater;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Button;
-import android.widget.EditText;
-import android.widget.ImageView;
+import android.view.animation.OvershootInterpolator;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-/**
- * Tela principal: formulario + preview ao vivo do dialog,
- * com os mesmos campos e cores do BotX Dialog Maker original.
- */
-public class DialogMaker extends Activity {
+import androidx.appcompat.app.AppCompatActivity;
 
-    private static final int C_HEADER = 0xFF455A64;
-    private static final int C_PREVIEW_BG = 0xFF90A4AE;
-    private static final int C_BG = 0xFF303030;
-    private static final int C_LABEL = 0xFFA9B7C6;
-    private static final int C_INPUT_TEXT = 0xFFBDC1C6;
-    private static final int C_INPUT_BG = 0xFF424242;
-    private static final int C_GRAD_START = 0xFF3298F2;
-    private static final int C_GRAD_END = 0xFF6742D7;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.button.MaterialButtonToggleGroup;
+import com.google.android.material.card.MaterialCardView;
+import com.google.android.material.chip.Chip;
+import com.google.android.material.chip.ChipGroup;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.materialswitch.MaterialSwitch;
+import com.google.android.material.slider.Slider;
+import com.google.android.material.textfield.TextInputEditText;
+import com.google.android.material.textfield.TextInputLayout;
+
+/**
+ * Tela principal em Material 3 (estilo Expressive): preview ao vivo no topo,
+ * secoes em cards bem arredondados e controles de formato do dialog.
+ */
+public class DialogMaker extends AppCompatActivity {
+
+    private static final int PREVIEW_BG = 0xFF90A4AE;
+
+    interface StrSetter { void set(String s); }
+    interface FloatSetter { void set(float v); }
+    interface IntSetter { void set(int v); }
 
     private final DialogConfig cfg = new DialogConfig();
-    private Typeface font;
+    private LayoutInflater inflater;
+    private LinearLayout sections;
     private float density;
 
     // preview
+    private MaterialCardView previewFrame;
+    private FrameLayout previewArea;
     private LinearLayout pvCard, pvButtons;
     private TextView pvTitle, pvMessage, pvPositive, pvNegative;
 
-    // entradas
-    private EditText etTitle, etMessage, etPositive, etNegative, etUrl, etShow;
-    private EditText etBg, etTitleColor, etMessageColor, etPositiveColor, etNegativeColor;
+    // cantos
+    private Slider sAll, sTL, sTR, sBR, sBL;
+    private View allRow;
+    private LinearLayout fourBox;
+    private MaterialSwitch linkSwitch;
+    private boolean ready;
 
     private Runnable pendingSave;
 
@@ -58,291 +72,452 @@ public class DialogMaker extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         density = getResources().getDisplayMetrics().density;
-        try {
-            font = Typeface.createFromAsset(getAssets(), "fonts/varela.ttf");
-        } catch (RuntimeException e) {
-            font = Typeface.DEFAULT;
-        }
-        setContentView(buildUi());
-        refreshPreview();
+        Prefs.load(this, cfg);
+        setContentView(R.layout.activity_dialog_maker);
+        inflater = LayoutInflater.from(this);
+
+        sections = findViewById(R.id.sections);
+        previewFrame = findViewById(R.id.previewFrame);
+        previewArea = findViewById(R.id.previewArea);
+        pvCard = findViewById(R.id.pvCard);
+        pvButtons = findViewById(R.id.pvButtons);
+        pvTitle = findViewById(R.id.pvTitle);
+        pvMessage = findViewById(R.id.pvMessage);
+        pvPositive = findViewById(R.id.pvPositive);
+        pvNegative = findViewById(R.id.pvNegative);
+
+        buildTextSection();
+        buildColorSection();
+        buildShapeSection();
+        buildTypeSection();
+        buildButtonSection();
+        buildAlignSection();
+        buildBehaviorSection();
+        buildExport();
+
+        ready = true;
+        // a largura do preview depende do tamanho real da area
+        previewArea.post(this::refreshPreview);
     }
 
-    // ================================================================== UI
+    @Override
+    protected void onPause() {
+        super.onPause();
+        Prefs.save(this, cfg);
+    }
 
     private int dp(float v) {
-        return (int) (v * density + 0.5f);
+        return Math.round(v * density);
     }
 
-    private View buildUi() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(C_BG);
+    // ================================================================== blocos de UI
 
-        // ---- cabecalho com o banner
-        LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER);
-        header.setBackgroundColor(C_HEADER);
-        ImageView banner = new ImageView(this);
-        banner.setImageResource(R.drawable.banner);
-        banner.setAdjustViewBounds(true);
-        banner.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        header.addView(banner, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)));
-        root.addView(header, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(50)));
-
-        // ---- preview
-        LinearLayout pvFrame = new LinearLayout(this);
-        pvFrame.setGravity(Gravity.CENTER);
-        pvFrame.setBackgroundColor(C_PREVIEW_BG);
-        pvFrame.setPadding(dp(30), dp(30), dp(30), dp(30));
-
-        pvCard = new LinearLayout(this);
-        pvCard.setOrientation(LinearLayout.VERTICAL);
-        pvCard.setPadding(dp(20), dp(20), dp(20), dp(10));
-
-        pvTitle = new TextView(this);
-        pvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
-        pvTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        pvTitle.setPadding(0, 0, 0, dp(10));
-        pvCard.addView(pvTitle, matchWrap());
-
-        pvMessage = new TextView(this);
-        pvMessage.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        pvMessage.setPadding(0, 0, 0, dp(10));
-        pvCard.addView(pvMessage, matchWrap());
-
-        pvButtons = new LinearLayout(this);
-        pvButtons.setOrientation(LinearLayout.HORIZONTAL);
-        pvNegative = previewButton();
-        pvPositive = previewButton();
-        pvButtons.addView(pvNegative);
-        pvButtons.addView(pvPositive);
-        pvCard.addView(pvButtons, matchWrap());
-
-        pvFrame.addView(pvCard, matchWrap());
-        root.addView(pvFrame, matchWrap());
-
-        // ---- formulario
-        ScrollView scroll = new ScrollView(this);
-        scroll.setVerticalScrollBarEnabled(false);
-        LinearLayout form = new LinearLayout(this);
-        form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(dp(8), dp(10), dp(8), dp(20));
-        scroll.addView(form, new ScrollView.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        etTitle = textField(form, "Enter Dialog Title", "Enter Text For Title", cfg.title, true);
-        etMessage = textField(form, "Enter Dialog Message", "Enter Text For Message", cfg.message, false);
-        etPositive = textField(form, "Enter Positive Button Text", "Text for the button that opens the URL",
-                cfg.positiveText, true);
-        etNegative = textField(form, "Enter Negative Button Text", "Text for the close button",
-                cfg.negativeText, true);
-
-        etBg = colorField(form, "Enter Dialog Background Color", cfg.backgroundColor);
-        etTitleColor = colorField(form, "Enter Dialog Title Color", cfg.titleColor);
-        etMessageColor = colorField(form, "Enter Dialog Message Color", cfg.messageColor);
-        etPositiveColor = colorField(form, "Enter Positive Button Color", cfg.positiveColor);
-        etNegativeColor = colorField(form, "Enter Negative Button Color", cfg.negativeColor);
-
-        etUrl = textField(form, "Enter Url For Positive Button", "https://t.me/yourchannel", cfg.url, true);
-        etUrl.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-
-        alignField(form, "Enter Title Alignment", 0);
-        alignField(form, "Enter Message Alignment", 1);
-        alignField(form, "Enter Buttons Alignment", 2);
-
-        etShow = textField(form, "Enter Number To Show Dialog (0 = always)",
-                "Enter Number Amount To Show Dialog", "0", true);
-        etShow.setInputType(InputType.TYPE_CLASS_NUMBER);
-
-        Button patch = actionButton("Make Patch File");
-        patch.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                export(true);
-            }
-        });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
-        lp.setMargins(dp(5), dp(10), dp(5), dp(5));
-        form.addView(patch, lp);
-
-        Button zip = actionButton("Make Zip File");
-        zip.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                export(false);
-            }
-        });
-        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
-        lp2.setMargins(dp(5), dp(5), dp(5), dp(20));
-        form.addView(zip, lp2);
-
-        root.addView(scroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        return root;
+    private LinearLayout section(String title, String subtitle) {
+        View card = inflater.inflate(R.layout.item_section, sections, false);
+        ((TextView) card.findViewById(R.id.sectionTitle)).setText(title);
+        TextView sub = card.findViewById(R.id.sectionSubtitle);
+        if (subtitle == null) sub.setVisibility(View.GONE);
+        else sub.setText(subtitle);
+        sections.addView(card);
+        return card.findViewById(R.id.sectionContent);
     }
 
-    private static LinearLayout.LayoutParams matchWrap() {
-        return new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    }
-
-    private TextView previewButton() {
-        TextView t = new TextView(this);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setPadding(dp(10), dp(10), dp(10), dp(10));
-        return t;
-    }
-
-    private GradientDrawable round(int color, float radiusDp) {
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(color);
-        g.setCornerRadius(dp(radiusDp));
-        return g;
-    }
-
-    private GradientDrawable accent() {
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.RIGHT_LEFT,
-                new int[]{C_GRAD_START, C_GRAD_END});
-        g.setCornerRadius(dp(5));
-        return g;
-    }
-
-    private LinearLayout section(LinearLayout form, String label) {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(5), dp(8), dp(5), dp(8));
-        TextView tv = new TextView(this);
-        tv.setText(label);
-        tv.setTextColor(C_LABEL);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        tv.setTypeface(font);
-        tv.setPadding(dp(2), dp(8), dp(8), dp(8));
-        box.addView(tv);
-        form.addView(box, matchWrap());
-        return box;
-    }
-
-    private EditText input(String hint, String value, boolean single) {
-        EditText e = new EditText(this);
-        e.setHint(hint);
+    private TextInputEditText input(LinearLayout parent, String hint, String value,
+                                    boolean multiLine, final StrSetter setter) {
+        TextInputLayout til = (TextInputLayout) inflater.inflate(R.layout.item_input, parent, false);
+        til.setHint(hint);
+        TextInputEditText e = til.findViewById(R.id.input);
+        if (multiLine) {
+            e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                    | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+            e.setMaxLines(6);
+        } else {
+            e.setInputType(InputType.TYPE_CLASS_TEXT);
+            e.setMaxLines(1);
+        }
         e.setText(value);
-        e.setTextColor(C_INPUT_TEXT);
-        e.setHintTextColor(0xFF757575);
-        e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        e.setTypeface(font);
-        e.setSingleLine(single);
-        e.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-        e.setPadding(dp(15), dp(8), dp(15), dp(8));
-        e.setBackgroundDrawable(round(C_INPUT_BG, 8));
-        e.setMinHeight(dp(50));
-        e.addTextChangedListener(new TextWatcher() {
+        e.addTextChangedListener(watcher(setter));
+        parent.addView(til);
+        return e;
+    }
+
+    private TextWatcher watcher(final StrSetter setter) {
+        return new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
-            @Override public void afterTextChanged(Editable s) { refreshPreview(); }
+            @Override public void afterTextChanged(Editable s) {
+                setter.set(s.toString());
+                refreshPreview();
+            }
+        };
+    }
+
+    private void colorRow(LinearLayout parent, String hint, int value, final IntSetter setter) {
+        View row = inflater.inflate(R.layout.item_color, parent, false);
+        ((TextInputLayout) row.findViewById(R.id.inputLayout)).setHint(hint);
+        final TextInputEditText e = row.findViewById(R.id.input);
+        final MaterialCardView swatch = row.findViewById(R.id.swatch);
+        e.setText(toHex(value));
+        swatch.setCardBackgroundColor(value);
+        e.addTextChangedListener(watcher(s -> {
+            Integer c = parseColor(s);
+            if (c != null) {
+                setter.set(c);
+                swatch.setCardBackgroundColor(c);
+                e.setError(null);
+            } else {
+                e.setError(s.length() == 0 ? null : "Hex inválido");
+            }
+        }));
+        swatch.setOnClickListener(v -> showColorPicker(e));
+        parent.addView(row);
+    }
+
+    private Slider slider(LinearLayout parent, String label, float from, float to, float step,
+                          float value, final String unit, final FloatSetter setter) {
+        View row = inflater.inflate(R.layout.item_slider, parent, false);
+        ((TextView) row.findViewById(R.id.label)).setText(label);
+        final TextView val = row.findViewById(R.id.value);
+        Slider s = row.findViewById(R.id.slider);
+        s.setValueFrom(from);
+        s.setValueTo(to);
+        s.setStepSize(step);
+        s.setValue(snap(value, from, to, step));
+        val.setText(fmt(s.getValue()) + unit);
+        s.addOnChangeListener((sl, v, fromUser) -> {
+            val.setText(fmt(v) + unit);
+            setter.set(v);
+            refreshPreview();
         });
-        return e;
+        parent.addView(row);
+        return s;
     }
 
-    private EditText textField(LinearLayout form, String label, String hint, String value, boolean single) {
-        LinearLayout box = section(form, label);
-        EditText e = input(hint, value, single);
-        LinearLayout.LayoutParams lp = matchWrap();
-        lp.topMargin = dp(5);
-        box.addView(e, lp);
-        return e;
+    private static float snap(float v, float from, float to, float step) {
+        v = Math.max(from, Math.min(to, v));
+        return from + Math.round((v - from) / step) * step;
     }
 
-    private EditText colorField(LinearLayout form, String label, int color) {
-        LinearLayout box = section(form, label);
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        final EditText e = input("Enter Hex Color Code", toHex(color), true);
-        row.addView(e, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    private static String fmt(float v) {
+        return v == Math.rint(v) ? Integer.toString((int) v) : String.valueOf(v);
+    }
 
-        final View swatch = new View(this);
-        swatch.setTag("swatch");
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(dp(45), dp(45));
-        sp.setMargins(dp(10), 0, dp(10), 0);
-        row.addView(swatch, sp);
-        swatch.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                showColorPicker(e);
+    private MaterialButtonToggleGroup toggle(LinearLayout parent, String label, String[] options,
+                                             int selected, final IntSetter setter) {
+        View row = inflater.inflate(R.layout.item_toggle, parent, false);
+        ((TextView) row.findViewById(R.id.label)).setText(label);
+        final MaterialButtonToggleGroup group = row.findViewById(R.id.group);
+        final int[] ids = new int[options.length];
+        for (int k = 0; k < options.length; k++) {
+            MaterialButton b = (MaterialButton) inflater.inflate(R.layout.item_toggle_button, group, false);
+            b.setText(options[k]);
+            ids[k] = View.generateViewId();
+            b.setId(ids[k]);
+            group.addView(b);
+        }
+        group.check(ids[Math.max(0, Math.min(options.length - 1, selected))]);
+        group.addOnButtonCheckedListener((g, id, checked) -> {
+            if (!checked) return;
+            for (int k = 0; k < ids.length; k++) {
+                if (ids[k] == id) setter.set(k);
+            }
+            refreshPreview();
+            bounce();
+        });
+        parent.addView(row);
+        return group;
+    }
+
+    private MaterialSwitch switchRow(LinearLayout parent, String text, boolean checked) {
+        MaterialSwitch sw = (MaterialSwitch) inflater.inflate(R.layout.item_switch, parent, false);
+        sw.setText(text);
+        sw.setChecked(checked);
+        parent.addView(sw);
+        return sw;
+    }
+
+    // ================================================================== secoes
+
+    private void buildTextSection() {
+        LinearLayout p = section("Texto", "O que aparece no dialog");
+        input(p, "Título", cfg.title, false, s -> cfg.title = s);
+        input(p, "Mensagem", cfg.message, true, s -> cfg.message = s);
+        input(p, "Botão positivo (abre a URL)", cfg.positiveText, false, s -> cfg.positiveText = s);
+        input(p, "Botão negativo (fecha)", cfg.negativeText, false, s -> cfg.negativeText = s);
+        TextInputEditText url = input(p, "URL do botão positivo", cfg.url, false, s -> cfg.url = s);
+        url.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+    }
+
+    private void buildColorSection() {
+        LinearLayout p = section("Cores", "Toque no quadrado para abrir o seletor");
+        colorRow(p, "Fundo do dialog", cfg.backgroundColor, c -> cfg.backgroundColor = c);
+        colorRow(p, "Título", cfg.titleColor, c -> cfg.titleColor = c);
+        colorRow(p, "Mensagem", cfg.messageColor, c -> cfg.messageColor = c);
+        colorRow(p, "Botão positivo", cfg.positiveColor, c -> cfg.positiveColor = c);
+        colorRow(p, "Botão negativo", cfg.negativeColor, c -> cfg.negativeColor = c);
+        colorRow(p, "Borda", cfg.strokeColor, c -> cfg.strokeColor = c);
+    }
+
+    private void buildShapeSection() {
+        LinearLayout p = section("Formato", "Cantos, borda, tamanho e fundo");
+
+        // presets
+        View chipsRow = inflater.inflate(R.layout.item_chips, p, false);
+        ChipGroup chips = chipsRow.findViewById(R.id.chips);
+        addPreset(chips, "Quadrado", 0, 0, 0, 0);
+        addPreset(chips, "Suave", 12, 12, 12, 12);
+        addPreset(chips, "Expressivo", 28, 28, 28, 28);
+        addPreset(chips, "Extra", 44, 44, 44, 44);
+        addPreset(chips, "Folha", 40, 6, 40, 6);
+        addPreset(chips, "Gota", 40, 40, 6, 40);
+        addPreset(chips, "Ticket", 6, 28, 6, 28);
+        p.addView(chipsRow);
+
+        boolean linked = cfg.cornerTopLeft == cfg.cornerTopRight
+                && cfg.cornerTopLeft == cfg.cornerBottomRight
+                && cfg.cornerTopLeft == cfg.cornerBottomLeft;
+        linkSwitch = switchRow(p, "Mesmo arredondamento nos 4 cantos", linked);
+
+        LinearLayout allBox = new LinearLayout(this);
+        allBox.setOrientation(LinearLayout.VERTICAL);
+        p.addView(allBox);
+        sAll = slider(allBox, "Todos os cantos", 0, 60, 1, cfg.cornerTopLeft, " dp", v -> {
+            cfg.cornerTopLeft = cfg.cornerTopRight = cfg.cornerBottomRight = cfg.cornerBottomLeft = v;
+            if (sTL != null) {
+                sTL.setValue(v);
+                sTR.setValue(v);
+                sBR.setValue(v);
+                sBL.setValue(v);
             }
         });
-        e.setTag(swatch);
+        allRow = allBox;
 
-        LinearLayout.LayoutParams lp = matchWrap();
-        lp.topMargin = dp(5);
-        box.addView(row, lp);
-        return e;
+        fourBox = new LinearLayout(this);
+        fourBox.setOrientation(LinearLayout.VERTICAL);
+        p.addView(fourBox);
+        sTL = slider(fourBox, "↖ Superior esquerdo", 0, 60, 1, cfg.cornerTopLeft, " dp", v -> cfg.cornerTopLeft = v);
+        sTR = slider(fourBox, "↗ Superior direito", 0, 60, 1, cfg.cornerTopRight, " dp", v -> cfg.cornerTopRight = v);
+        sBR = slider(fourBox, "↘ Inferior direito", 0, 60, 1, cfg.cornerBottomRight, " dp", v -> cfg.cornerBottomRight = v);
+        sBL = slider(fourBox, "↙ Inferior esquerdo", 0, 60, 1, cfg.cornerBottomLeft, " dp", v -> cfg.cornerBottomLeft = v);
+
+        applyLinked(linked);
+        linkSwitch.setOnCheckedChangeListener((b, on) -> {
+            if (on) sAll.setValue(snap(cfg.cornerTopLeft, 0, 60, 1));
+            applyLinked(on);
+            bounce();
+        });
+
+        slider(p, "Espessura da borda", 0, 8, 0.5f, cfg.strokeWidth, " dp", v -> cfg.strokeWidth = v);
+        slider(p, "Espaçamento interno", 8, 40, 1, cfg.padding, " dp", v -> cfg.padding = v);
+        slider(p, "Largura do dialog", 50, 100, 1, cfg.widthPercent, " %", v -> cfg.widthPercent = Math.round(v));
+        slider(p, "Escurecer o fundo", 0, 100, 5, cfg.dimPercent, " %", v -> cfg.dimPercent = Math.round(v));
     }
 
-    private void alignField(LinearLayout form, String label, final int which) {
-        LinearLayout box = section(form, label);
-        LinearLayout row = new LinearLayout(this);
-        final TextView[] opts = new TextView[3];
-        String[] names = {"Left", "Center", "Right"};
-        int current = which == 0 ? cfg.titleAlign : which == 1 ? cfg.messageAlign : cfg.buttonAlign;
-        for (int k = 0; k < 3; k++) {
-            final int align = k;
-            TextView t = new TextView(this);
-            t.setText(names[k]);
-            t.setTextColor(Color.WHITE);
-            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-            t.setTypeface(font);
-            t.setGravity(Gravity.CENTER);
-            t.setPadding(dp(8), dp(8), dp(8), dp(8));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(50), 1f);
-            if (k < 2) lp.rightMargin = dp(10);
-            row.addView(t, lp);
-            opts[k] = t;
-            t.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    if (which == 0) cfg.titleAlign = align;
-                    else if (which == 1) cfg.messageAlign = align;
-                    else cfg.buttonAlign = align;
-                    paintAlign(opts, align);
-                    refreshPreview();
-                }
-            });
+    private void applyLinked(boolean linked) {
+        allRow.setVisibility(linked ? View.VISIBLE : View.GONE);
+        fourBox.setVisibility(linked ? View.GONE : View.VISIBLE);
+    }
+
+    private void addPreset(ChipGroup group, String name, final float tl, final float tr,
+                           final float br, final float bl) {
+        Chip chip = (Chip) inflater.inflate(R.layout.item_chip, group, false);
+        chip.setText(name);
+        chip.setOnClickListener(v -> {
+            boolean same = tl == tr && tl == br && tl == bl;
+            linkSwitch.setChecked(same);
+            if (same) {
+                sAll.setValue(tl);
+            }
+            sTL.setValue(tl);
+            sTR.setValue(tr);
+            sBR.setValue(br);
+            sBL.setValue(bl);
+            cfg.cornerTopLeft = tl;
+            cfg.cornerTopRight = tr;
+            cfg.cornerBottomRight = br;
+            cfg.cornerBottomLeft = bl;
+            applyLinked(same);
+            refreshPreview();
+            bounce();
+        });
+        group.addView(chip);
+    }
+
+    private void buildTypeSection() {
+        LinearLayout p = section("Tamanho do texto", null);
+        slider(p, "Título", 12, 32, 1, cfg.titleSize, " sp", v -> cfg.titleSize = v);
+        slider(p, "Mensagem", 10, 28, 1, cfg.messageSize, " sp", v -> cfg.messageSize = v);
+        slider(p, "Botões", 10, 24, 1, cfg.buttonSize, " sp", v -> cfg.buttonSize = v);
+    }
+
+    private void buildButtonSection() {
+        LinearLayout p = section("Botões", "Estilo, arredondamento e espaço entre eles");
+        toggle(p, "Estilo", new String[]{"Texto", "Preenchido", "Contorno"},
+                cfg.buttonStyle, v -> cfg.buttonStyle = v);
+        slider(p, "Arredondamento do botão", 0, 50, 1, cfg.buttonCorner, " dp", v -> cfg.buttonCorner = v);
+        slider(p, "Espaço entre botões", 0, 32, 1, cfg.buttonSpacing, " dp", v -> cfg.buttonSpacing = v);
+    }
+
+    private void buildAlignSection() {
+        LinearLayout p = section("Alinhamento", null);
+        String[] o = {"Esquerda", "Centro", "Direita"};
+        toggle(p, "Título", o, cfg.titleAlign, v -> cfg.titleAlign = v);
+        toggle(p, "Mensagem", o, cfg.messageAlign, v -> cfg.messageAlign = v);
+        toggle(p, "Botões", o, cfg.buttonAlign, v -> cfg.buttonAlign = v);
+    }
+
+    private void buildBehaviorSection() {
+        LinearLayout p = section("Comportamento", null);
+        TextInputEditText n = input(p, "Quantas vezes mostrar (0 = sempre)",
+                Integer.toString(cfg.showTimes), false, s -> {
+                    try {
+                        cfg.showTimes = Integer.parseInt(s.trim());
+                    } catch (NumberFormatException e) {
+                        cfg.showTimes = 0;
+                    }
+                });
+        n.setInputType(InputType.TYPE_CLASS_NUMBER);
+        MaterialSwitch sw = switchRow(p, "Fechar ao tocar fora / botão voltar", cfg.cancelable);
+        sw.setOnCheckedChangeListener((b, on) -> cfg.cancelable = on);
+    }
+
+    private void buildExport() {
+        View v = inflater.inflate(R.layout.item_export, sections, false);
+        MaterialButton patch = v.findViewById(R.id.btnPatch);
+        MaterialButton zip = v.findViewById(R.id.btnZip);
+        morphOnPress(patch);
+        morphOnPress(zip);
+        patch.setOnClickListener(b -> export(true));
+        zip.setOnClickListener(b -> export(false));
+        sections.addView(v);
+    }
+
+    // ================================================================== movimento (Expressive)
+
+    /** Ao pressionar, o botao "achata" os cantos e volta com efeito de mola. */
+    private void morphOnPress(final MaterialButton b) {
+        final int round = b.getCornerRadius();
+        final int squish = dp(14);
+        b.setOnTouchListener((v, e) -> {
+            int a = e.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN) {
+                animateCorner(b, b.getCornerRadius(), squish);
+            } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                animateCorner(b, b.getCornerRadius(), round);
+            }
+            return false;
+        });
+    }
+
+    private void animateCorner(final MaterialButton b, int from, int to) {
+        ValueAnimator va = ValueAnimator.ofInt(from, to);
+        va.setDuration(320);
+        va.setInterpolator(new OvershootInterpolator(2f));
+        va.addUpdateListener(an -> b.setCornerRadius(Math.max(0, (Integer) an.getAnimatedValue())));
+        va.start();
+    }
+
+    private void bounce() {
+        pvCard.setScaleX(0.94f);
+        pvCard.setScaleY(0.94f);
+        pvCard.animate().scaleX(1f).scaleY(1f).setDuration(420)
+                .setInterpolator(new OvershootInterpolator(3f)).start();
+    }
+
+    // ================================================================== preview
+
+    private GradientDrawable shape(int color, float[] radiiDp, float strokeDp, int strokeColor) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        float[] px = new float[radiiDp.length];
+        for (int k = 0; k < px.length; k++) px[k] = radiiDp[k] * density;
+        g.setCornerRadii(px);
+        if (strokeDp > 0) g.setStroke(Math.round(strokeDp * density), strokeColor);
+        return g;
+    }
+
+    private static int blend(int a, int b, float t) {
+        float s = 1f - t;
+        return Color.rgb(
+                Math.round(Color.red(a) * s + Color.red(b) * t),
+                Math.round(Color.green(a) * s + Color.green(b) * t),
+                Math.round(Color.blue(a) * s + Color.blue(b) * t));
+    }
+
+    private void refreshPreview() {
+        if (!ready) return;
+
+        // fundo escurecido como no app alvo
+        previewFrame.setCardBackgroundColor(blend(PREVIEW_BG, Color.BLACK, cfg.dimPercent / 100f * 0.8f));
+
+        pvCard.setBackground(shape(cfg.backgroundColor, cfg.radiiDp(), cfg.strokeWidth, cfg.strokeColor));
+        int pad = dp(cfg.padding);
+        int half = pad / 2;
+        boolean textButtons = cfg.buttonStyle == DialogConfig.BUTTON_TEXT;
+        pvCard.setPadding(pad, pad, pad, textButtons ? half : pad);
+
+        int avail = previewArea.getWidth() - previewArea.getPaddingLeft() - previewArea.getPaddingRight();
+        if (avail > 0) {
+            ViewGroup.LayoutParams lp = pvCard.getLayoutParams();
+            lp.width = Math.round(avail * Math.max(50, Math.min(100, cfg.widthPercent)) / 100f);
+            pvCard.setLayoutParams(lp);
         }
-        paintAlign(opts, current);
-        LinearLayout.LayoutParams lp = matchWrap();
-        lp.topMargin = dp(5);
-        box.addView(row, lp);
+
+        pvTitle.setText(cfg.title);
+        pvTitle.setTextColor(cfg.titleColor);
+        pvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, cfg.titleSize);
+        pvTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        pvTitle.setGravity(DialogConfig.textGravity(cfg.titleAlign));
+        pvTitle.setPadding(0, 0, 0, half);
+        pvTitle.setVisibility(cfg.title.length() == 0 ? View.GONE : View.VISIBLE);
+
+        pvMessage.setText(cfg.message);
+        pvMessage.setTextColor(cfg.messageColor);
+        pvMessage.setTextSize(TypedValue.COMPLEX_UNIT_SP, cfg.messageSize);
+        pvMessage.setGravity(DialogConfig.textGravity(cfg.messageAlign));
+        pvMessage.setPadding(0, 0, 0, half);
+        pvMessage.setVisibility(cfg.message.length() == 0 ? View.GONE : View.VISIBLE);
+
+        pvButtons.setGravity(DialogConfig.textGravity(cfg.buttonAlign));
+        styleButton(pvNegative, cfg.negativeText, cfg.negativeColor, false);
+        styleButton(pvPositive, cfg.positiveText, cfg.positiveColor,
+                cfg.negativeText.length() > 0);
     }
 
-    private void paintAlign(TextView[] opts, int selected) {
-        for (int k = 0; k < opts.length; k++) {
-            opts[k].setBackgroundDrawable(k == selected ? accent() : round(C_INPUT_BG, 5));
-        }
-    }
-
-    private Button actionButton(String text) {
-        Button b = new Button(this);
+    private void styleButton(TextView b, String text, int color, boolean spaced) {
         b.setText(text);
-        b.setAllCaps(false);
-        b.setTextColor(Color.WHITE);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        b.setTypeface(font);
-        b.setBackgroundDrawable(accent());
-        return b;
+        b.setVisibility(text.length() == 0 ? View.GONE : View.VISIBLE);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, cfg.buttonSize);
+        int h = dp(cfg.buttonStyle == DialogConfig.BUTTON_TEXT ? 10 : 20), v = dp(10);
+        b.setPadding(h, v, h, v);
+        if (cfg.buttonStyle == DialogConfig.BUTTON_TEXT) {
+            b.setBackground(null);
+            b.setTextColor(color);
+        } else {
+            GradientDrawable g = new GradientDrawable();
+            g.setCornerRadius(cfg.buttonCorner * density);
+            if (cfg.buttonStyle == DialogConfig.BUTTON_FILLED) {
+                g.setColor(color);
+                b.setTextColor(cfg.backgroundColor | 0xFF000000);
+            } else {
+                g.setColor(Color.TRANSPARENT);
+                g.setStroke(Math.round(1.5f * density), color);
+                b.setTextColor(color);
+            }
+            b.setBackground(g);
+        }
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) b.getLayoutParams();
+        lp.leftMargin = spaced ? dp(cfg.buttonSpacing) : 0;
+        b.setLayoutParams(lp);
     }
 
-    // ================================================================== logica
+    // ================================================================== cores
 
     static String toHex(int color) {
         return String.format("#%08X", color);
     }
 
-    /** Converte "#RGB", "#RRGGBB" ou "#AARRGGBB" (com ou sem #). Retorna null se invalido. */
+    /** Aceita "#RGB", "#RRGGBB" ou "#AARRGGBB" (com ou sem #). Retorna null se invalido. */
     static Integer parseColor(String s) {
         if (s == null) return null;
         s = s.trim();
@@ -359,141 +534,91 @@ public class DialogMaker extends Activity {
         return null;
     }
 
-    private int colorOf(EditText e, int fallback) {
-        Integer c = parseColor(e.getText().toString());
-        int color = c != null ? c : fallback;
-        Object sw = e.getTag();
-        if (sw instanceof View) {
-            GradientDrawable g = round(color, 6);
-            g.setStroke(dp(1), 0xFFBDBDBD);
-            ((View) sw).setBackgroundDrawable(g);
-        }
-        return color;
-    }
-
-    /** Le o formulario para o cfg e atualiza o preview. */
-    private void refreshPreview() {
-        if (pvCard == null || etNegativeColor == null) return; // UI ainda sendo montada
-        cfg.title = etTitle.getText().toString();
-        cfg.message = etMessage.getText().toString();
-        cfg.positiveText = etPositive.getText().toString();
-        cfg.negativeText = etNegative.getText().toString();
-        cfg.url = etUrl == null ? "" : etUrl.getText().toString();
-        cfg.backgroundColor = colorOf(etBg, cfg.backgroundColor);
-        cfg.titleColor = colorOf(etTitleColor, cfg.titleColor);
-        cfg.messageColor = colorOf(etMessageColor, cfg.messageColor);
-        cfg.positiveColor = colorOf(etPositiveColor, cfg.positiveColor);
-        cfg.negativeColor = colorOf(etNegativeColor, cfg.negativeColor);
-        try {
-            cfg.showTimes = etShow == null ? 0 : Integer.parseInt(etShow.getText().toString().trim());
-        } catch (NumberFormatException ex) {
-            cfg.showTimes = 0;
-        }
-
-        pvCard.setBackgroundDrawable(round(cfg.backgroundColor, 10));
-        pvTitle.setText(cfg.title);
-        pvTitle.setTextColor(cfg.titleColor);
-        pvTitle.setGravity(DialogConfig.textGravity(cfg.titleAlign));
-        pvTitle.setVisibility(cfg.title.length() == 0 ? View.GONE : View.VISIBLE);
-        pvMessage.setText(cfg.message);
-        pvMessage.setTextColor(cfg.messageColor);
-        pvMessage.setGravity(DialogConfig.textGravity(cfg.messageAlign));
-        pvMessage.setVisibility(cfg.message.length() == 0 ? View.GONE : View.VISIBLE);
-        pvPositive.setText(cfg.positiveText);
-        pvPositive.setTextColor(cfg.positiveColor);
-        pvPositive.setVisibility(cfg.positiveText.length() == 0 ? View.GONE : View.VISIBLE);
-        pvNegative.setText(cfg.negativeText);
-        pvNegative.setTextColor(cfg.negativeColor);
-        pvNegative.setVisibility(cfg.negativeText.length() == 0 ? View.GONE : View.VISIBLE);
-        pvButtons.setGravity(DialogConfig.textGravity(cfg.buttonAlign));
-    }
-
-    private void showColorPicker(final EditText target) {
+    private void showColorPicker(final TextInputEditText target) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(16), dp(8), dp(16), 0);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
 
         final ColorPickerView picker = new ColorPickerView(this);
-        Integer start = parseColor(target.getText().toString());
+        Integer start = parseColor(String.valueOf(target.getText()));
         picker.setColor(start != null ? start : Color.BLACK);
-        box.addView(picker, matchWrap());
+        box.addView(picker, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         final TextView hex = new TextView(this);
-        hex.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        hex.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        hex.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         hex.setGravity(Gravity.CENTER);
-        hex.setPadding(0, dp(8), 0, dp(8));
-        hex.setText(toHex(picker.getColor()));
-        hex.setTextColor(picker.getColor() | 0xFF000000);
-        box.addView(hex, matchWrap());
+        hex.setPadding(dp(16), dp(10), dp(16), dp(10));
+        final GradientDrawable pill = new GradientDrawable();
+        pill.setCornerRadius(dp(100));
+        hex.setBackground(pill);
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hp.topMargin = dp(8);
+        box.addView(hex, hp);
 
-        picker.setOnColorChangedListener(new ColorPickerView.OnColorChangedListener() {
-            @Override
-            public void onColorChanged(int color) {
-                hex.setText(toHex(color));
-                hex.setTextColor(color | 0xFF000000);
-            }
-        });
+        ColorPickerView.OnColorChangedListener upd = color -> {
+            hex.setText(toHex(color));
+            pill.setColor(color | 0xFF000000);
+            hex.setTextColor(luminance(color) > 0.5f ? Color.BLACK : Color.WHITE);
+        };
+        upd.onColorChanged(picker.getColor());
+        picker.setOnColorChangedListener(upd);
 
-        new AlertDialog.Builder(this)
-                .setTitle("Color Picker")
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("Escolher cor")
                 .setView(box)
-                .setPositiveButton("Select", new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface d, int w) {
-                        target.setText(toHex(picker.getColor()));
-                    }
-                })
-                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Selecionar", (d, w) -> target.setText(toHex(picker.getColor())))
+                .setNegativeButton("Cancelar", null)
                 .show();
     }
 
+    private static float luminance(int c) {
+        return (0.299f * Color.red(c) + 0.587f * Color.green(c) + 0.114f * Color.blue(c)) / 255f;
+    }
+
+    // ================================================================== exportar
+
     private String validate() {
-        if (cfg.title.trim().length() == 0 && cfg.message.trim().length() == 0) return "Fill title or message";
+        if (cfg.title.trim().length() == 0 && cfg.message.trim().length() == 0)
+            return "Preencha o título ou a mensagem";
         if (cfg.positiveText.trim().length() == 0 && cfg.negativeText.trim().length() == 0)
-            return "Fill button text";
-        if (cfg.positiveText.trim().length() > 0 && cfg.url.trim().length() == 0) return "Fill url";
-        for (EditText e : new EditText[]{etBg, etTitleColor, etMessageColor, etPositiveColor, etNegativeColor}) {
-            if (parseColor(e.getText().toString()) == null) {
-                e.requestFocus();
-                return "Invalid color: " + e.getText();
-            }
-        }
+            return "Preencha o texto de pelo menos um botão";
+        if (cfg.positiveText.trim().length() > 0 && cfg.url.trim().length() == 0)
+            return "Preencha a URL do botão positivo";
         return null;
     }
 
     private void export(final boolean patch) {
-        refreshPreview();
         String err = validate();
         if (err != null) {
-            toast(err);
+            Toast.makeText(this, err, Toast.LENGTH_SHORT).show();
             return;
         }
         if (Build.VERSION.SDK_INT >= 23 && Build.VERSION.SDK_INT <= 28
                 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
                 != PackageManager.PERMISSION_GRANTED) {
-            pendingSave = new Runnable() {
-                @Override
-                public void run() {
-                    export(patch);
-                }
-            };
+            pendingSave = () -> export(patch);
             requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 1);
             return;
         }
+        Prefs.save(this, cfg);
         try {
             SmaliGenerator gen = new SmaliGenerator(cfg);
             String stamp = Long.toString(System.currentTimeMillis() / 1000L);
             String name = (patch ? "Dialog_Patch_" : "Dialog_Zip_") + stamp + ".zip";
             byte[] data = patch ? gen.buildPatch() : gen.buildZip();
             String where = Exporter.save(this, name, data);
-            new AlertDialog.Builder(this)
-                    .setTitle("Saved Dialog")
-                    .setMessage("Saved to:\n" + where + "\n\n"
-                            + (patch ? "Open it with APK Editor (Patch)." : "Read hook.txt inside the zip."))
+            new MaterialAlertDialogBuilder(this)
+                    .setTitle("Arquivo salvo")
+                    .setMessage(where + "\n\n" + (patch
+                            ? "Abra no APK Editor → Patch."
+                            : "Leia o hook.txt dentro do zip."))
                     .setPositiveButton("OK", null)
                     .show();
         } catch (Exception ex) {
-            toast("Error: " + ex.getMessage());
+            Toast.makeText(this, "Erro: " + ex.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
 
@@ -503,12 +628,8 @@ public class DialogMaker extends Activity {
         if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
             if (pendingSave != null) pendingSave.run();
         } else {
-            toast("Please Grant Storage Permission");
+            Toast.makeText(this, "Permita o acesso ao armazenamento", Toast.LENGTH_SHORT).show();
         }
         pendingSave = null;
-    }
-
-    private void toast(String s) {
-        Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
     }
 }

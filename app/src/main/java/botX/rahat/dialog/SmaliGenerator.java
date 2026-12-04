@@ -67,6 +67,27 @@ public class SmaliGenerator {
         return v < 0 ? "-0x" + Integer.toHexString(-v) : "0x" + Integer.toHexString(v);
     }
 
+    /** Bits de um float para "const vX, ...". */
+    static String floatLit(float f) {
+        return "0x" + Integer.toHexString(Float.floatToIntBits(f)) + "    # " + f + "f";
+    }
+
+    // Registradores do Show(): p0 = v15 (Context)
+    //  v0 dialog | v1 layout raiz | v2 density (float, fixo) | v3 padding px | v7 padding/2
+    //  v8 linha de botoes | v9 DisplayMetrics | v4..v6, v10..v14 temporarios
+
+    /** reg = dp * density (float). */
+    private void dpFloat(String reg, float dp) {
+        i("const " + reg + ", " + floatLit(dp));
+        i("mul-float/2addr " + reg + ", v2");
+    }
+
+    /** reg = (int) (dp * density). */
+    private void dpInt(String reg, float dp) {
+        dpFloat(reg, dp);
+        i("float-to-int " + reg + ", " + reg);
+    }
+
     // ------------------------------------------------------------------ OoOo.smali
 
     public String mainSmali() {
@@ -86,7 +107,7 @@ public class SmaliGenerator {
         l(".end method");
         l("");
         l(".method public static Show(Landroid/content/Context;)V");
-        i(".registers 13");
+        i(".registers 16");
         l("");
         i(":try_start_0");
         // ---- contador de exibicoes
@@ -109,15 +130,13 @@ public class SmaliGenerator {
         i("move-result-object v0");
         i("invoke-interface {v0}, Landroid/content/SharedPreferences$Editor;->apply()V");
         l("");
-        // ---- metricas: v9 = DisplayMetrics, v3 = 20dp, v7 = 10dp
+        // ---- metricas
         i("invoke-virtual {p0}, Landroid/content/Context;->getResources()Landroid/content/res/Resources;");
         i("move-result-object v9");
         i("invoke-virtual {v9}, Landroid/content/res/Resources;->getDisplayMetrics()Landroid/util/DisplayMetrics;");
         i("move-result-object v9");
         i("iget v2, v9, Landroid/util/DisplayMetrics;->density:F");
-        i("const/high16 v3, 0x41a00000    # 20.0f");
-        i("mul-float/2addr v3, v2");
-        i("float-to-int v3, v3");
+        dpInt("v3", c.padding);
         i("div-int/lit8 v7, v3, 0x2");
         l("");
         // ---- Dialog
@@ -128,31 +147,43 @@ public class SmaliGenerator {
         i("const/4 v4, " + (c.cancelable ? "0x1" : "0x0"));
         i("invoke-virtual {v0, v4}, Landroid/app/Dialog;->setCancelable(Z)V");
         l("");
-        // ---- layout raiz (v1)
+        // ---- layout raiz
         i("new-instance v1, Landroid/widget/LinearLayout;");
         i("invoke-direct {v1, p0}, Landroid/widget/LinearLayout;-><init>(Landroid/content/Context;)V");
         i("const/4 v4, 0x1");
         i("invoke-virtual {v1, v4}, Landroid/widget/LinearLayout;->setOrientation(I)V");
-        i("invoke-virtual {v1, v3, v3, v3, v7}, Landroid/widget/LinearLayout;->setPadding(IIII)V");
+        String bottom = c.buttonStyle == DialogConfig.BUTTON_TEXT ? "v7" : "v3";
+        i("invoke-virtual {v1, v3, v3, v3, " + bottom + "}, Landroid/widget/LinearLayout;->setPadding(IIII)V");
+        // fundo com cantos individuais e borda
         i("new-instance v4, Landroid/graphics/drawable/GradientDrawable;");
         i("invoke-direct {v4}, Landroid/graphics/drawable/GradientDrawable;-><init>()V");
         i("const v5, " + intLit(c.backgroundColor));
         i("invoke-virtual {v4, v5}, Landroid/graphics/drawable/GradientDrawable;->setColor(I)V");
-        i("int-to-float v5, v7");
-        i("invoke-virtual {v4, v5}, Landroid/graphics/drawable/GradientDrawable;->setCornerRadius(F)V");
+        i("const/16 v10, 0x8");
+        i("new-array v10, v10, [F");
+        float[] radii = c.radiiDp();
+        for (int k = 0; k < 8; k++) {
+            dpFloat("v12", radii[k]);
+            i("const/4 v11, 0x" + k);
+            i("aput v12, v10, v11");
+        }
+        i("invoke-virtual {v4, v10}, Landroid/graphics/drawable/GradientDrawable;->setCornerRadii([F)V");
+        if (c.strokeWidth > 0) {
+            dpInt("v12", c.strokeWidth);
+            i("const v13, " + intLit(c.strokeColor));
+            i("invoke-virtual {v4, v12, v13}, Landroid/graphics/drawable/GradientDrawable;->setStroke(II)V");
+        }
         i("invoke-virtual {v1, v4}, Landroid/widget/LinearLayout;->setBackgroundDrawable(Landroid/graphics/drawable/Drawable;)V");
         l("");
 
         if (c.title.length() > 0) {
-            textView(c.title, c.titleColor, "0x41a00000    # 20sp", true,
-                    DialogConfig.textGravity(c.titleAlign));
+            textView(c.title, c.titleColor, c.titleSize, true, DialogConfig.textGravity(c.titleAlign));
         }
         if (c.message.length() > 0) {
-            textView(c.message, c.messageColor, "0x41800000    # 16sp", false,
-                    DialogConfig.textGravity(c.messageAlign));
+            textView(c.message, c.messageColor, c.messageSize, false, DialogConfig.textGravity(c.messageAlign));
         }
 
-        // ---- linha de botoes (v8)
+        // ---- linha de botoes (v8); v13 = padding horizontal, v14 = vertical
         i("new-instance v8, Landroid/widget/LinearLayout;");
         i("invoke-direct {v8, p0}, Landroid/widget/LinearLayout;-><init>(Landroid/content/Context;)V");
         i("const/4 v4, 0x0");
@@ -162,9 +193,15 @@ public class SmaliGenerator {
         i("const/4 v5, -0x1");
         i("const/4 v6, -0x2");
         i("invoke-virtual {v1, v8, v5, v6}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;II)V");
+        dpInt("v13", c.buttonStyle == DialogConfig.BUTTON_TEXT ? 10 : 20);
+        dpInt("v14", 10);
         l("");
-        if (c.negativeText.length() > 0) button(c.negativeText, c.negativeColor, "");
-        if (c.positiveText.length() > 0) button(c.positiveText, c.positiveColor, c.url.trim());
+        boolean first = true;
+        if (c.negativeText.length() > 0) {
+            button(c.negativeText, c.negativeColor, "", first);
+            first = false;
+        }
+        if (c.positiveText.length() > 0) button(c.positiveText, c.positiveColor, c.url.trim(), first);
 
         // ---- mostrar
         i("invoke-virtual {v0, v1}, Landroid/app/Dialog;->setContentView(Landroid/view/View;)V");
@@ -176,10 +213,12 @@ public class SmaliGenerator {
         i("invoke-virtual {v4, v5}, Landroid/view/Window;->setBackgroundDrawable(Landroid/graphics/drawable/Drawable;)V");
         i("invoke-virtual {v0}, Landroid/app/Dialog;->show()V");
         i("iget v5, v9, Landroid/util/DisplayMetrics;->widthPixels:I");
-        i("mul-int/lit8 v5, v5, 0x55");
+        i("mul-int/lit8 v5, v5, " + intLit(Math.max(30, Math.min(100, c.widthPercent))));
         i("div-int/lit8 v5, v5, 0x64");
         i("const/4 v6, -0x2");
         i("invoke-virtual {v4, v5, v6}, Landroid/view/Window;->setLayout(II)V");
+        i("const v12, " + floatLit(Math.max(0, Math.min(100, c.dimPercent)) / 100f));
+        i("invoke-virtual {v4, v12}, Landroid/view/Window;->setDimAmount(F)V");
         i(":try_end_0");
         i(".catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_0");
         l("");
@@ -193,7 +232,7 @@ public class SmaliGenerator {
         return sb.toString();
     }
 
-    private void textView(String text, int color, String sizeLit, boolean bold, int gravity) {
+    private void textView(String text, int color, float sizeSp, boolean bold, int gravity) {
         i("new-instance v4, Landroid/widget/TextView;");
         i("invoke-direct {v4, p0}, Landroid/widget/TextView;-><init>(Landroid/content/Context;)V");
         i("const-string v5, \"" + esc(text) + "\"");
@@ -201,7 +240,7 @@ public class SmaliGenerator {
         i("const v5, " + intLit(color));
         i("invoke-virtual {v4, v5}, Landroid/widget/TextView;->setTextColor(I)V");
         i("const/4 v5, 0x2");
-        i("const/high16 v6, " + sizeLit);
+        i("const v6, " + floatLit(sizeSp));
         i("invoke-virtual {v4, v5, v6}, Landroid/widget/TextView;->setTextSize(IF)V");
         if (bold) {
             i("sget-object v5, Landroid/graphics/Typeface;->DEFAULT_BOLD:Landroid/graphics/Typeface;");
@@ -217,25 +256,51 @@ public class SmaliGenerator {
         l("");
     }
 
-    private void button(String text, int color, String url) {
+    private void button(String text, int color, String url, boolean first) {
+        int style = c.buttonStyle;
         i("new-instance v4, Landroid/widget/TextView;");
         i("invoke-direct {v4, p0}, Landroid/widget/TextView;-><init>(Landroid/content/Context;)V");
         i("const-string v5, \"" + esc(text) + "\"");
         i("invoke-virtual {v4, v5}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V");
-        i("const v5, " + intLit(color));
+        // preenchido: texto na cor do fundo do dialog; demais: texto na cor do botao
+        int textColor = style == DialogConfig.BUTTON_FILLED ? (c.backgroundColor | 0xFF000000) : color;
+        i("const v5, " + intLit(textColor));
         i("invoke-virtual {v4, v5}, Landroid/widget/TextView;->setTextColor(I)V");
         i("const/4 v5, 0x2");
-        i("const/high16 v6, 0x41700000    # 15sp");
+        i("const v6, " + floatLit(c.buttonSize));
         i("invoke-virtual {v4, v5, v6}, Landroid/widget/TextView;->setTextSize(IF)V");
         i("sget-object v5, Landroid/graphics/Typeface;->DEFAULT_BOLD:Landroid/graphics/Typeface;");
         i("invoke-virtual {v4, v5}, Landroid/widget/TextView;->setTypeface(Landroid/graphics/Typeface;)V");
-        i("invoke-virtual {v4, v7, v7, v7, v7}, Landroid/widget/TextView;->setPadding(IIII)V");
+        i("const/16 v5, 0x11");
+        i("invoke-virtual {v4, v5}, Landroid/widget/TextView;->setGravity(I)V");
+        i("invoke-virtual {v4, v13, v14, v13, v14}, Landroid/widget/TextView;->setPadding(IIII)V");
+        if (style != DialogConfig.BUTTON_TEXT) {
+            i("new-instance v5, Landroid/graphics/drawable/GradientDrawable;");
+            i("invoke-direct {v5}, Landroid/graphics/drawable/GradientDrawable;-><init>()V");
+            i("const v6, " + intLit(style == DialogConfig.BUTTON_FILLED ? color : 0));
+            i("invoke-virtual {v5, v6}, Landroid/graphics/drawable/GradientDrawable;->setColor(I)V");
+            dpFloat("v12", c.buttonCorner);
+            i("invoke-virtual {v5, v12}, Landroid/graphics/drawable/GradientDrawable;->setCornerRadius(F)V");
+            if (style == DialogConfig.BUTTON_OUTLINED) {
+                dpInt("v12", 1.5f);
+                i("const v6, " + intLit(color));
+                i("invoke-virtual {v5, v12, v6}, Landroid/graphics/drawable/GradientDrawable;->setStroke(II)V");
+            }
+            i("invoke-virtual {v4, v5}, Landroid/widget/TextView;->setBackgroundDrawable(Landroid/graphics/drawable/Drawable;)V");
+        }
         i("new-instance v5, " + LISTENER);
         i("const-string v6, \"" + esc(url) + "\"");
         i("invoke-direct {v5, v0, v6, p0}, " + LISTENER
                 + "-><init>(Landroid/app/Dialog;Ljava/lang/String;Landroid/content/Context;)V");
         i("invoke-virtual {v4, v5}, Landroid/widget/TextView;->setOnClickListener(Landroid/view/View$OnClickListener;)V");
-        i("invoke-virtual {v8, v4}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;)V");
+        i("new-instance v5, Landroid/widget/LinearLayout$LayoutParams;");
+        i("const/4 v6, -0x2");
+        i("invoke-direct {v5, v6, v6}, Landroid/widget/LinearLayout$LayoutParams;-><init>(II)V");
+        if (!first) {
+            dpInt("v12", c.buttonSpacing);
+            i("iput v12, v5, Landroid/view/ViewGroup$MarginLayoutParams;->leftMargin:I");
+        }
+        i("invoke-virtual {v8, v4, v5}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V");
         l("");
     }
 

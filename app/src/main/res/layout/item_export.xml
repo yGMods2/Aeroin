@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="4dp"
+    android:orientation="vertical">
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnPatch"
+        android:layout_width="match_parent"
+        android:layout_height="72dp"
+        android:text="Make Patch File"
+        android:textAllCaps="false"
+        android:textAppearance="?attr/textAppearanceTitleLarge"
+        android:textColor="#FFFFFFFF"
+        app:backgroundTint="@color/dm_purple"
+        app:cornerRadius="36dp" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnZip"
+        style="@style/Widget.Material3.Button.TonalButton"
+        android:layout_width="match_parent"
+        android:layout_height="64dp"
+        android:layout_marginTop="10dp"
+        android:text="Make Zip File"
+        android:textAllCaps="false"
+        android:textAppearance="?attr/textAppearanceTitleMedium"
+        app:cornerRadius="32dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:gravity="center"
+        android:text="Salvo em Download/DialogMaker"
+        android:textAppearance="?attr/textAppearanceBodySmall"
+        android:textColor="?attr/colorOnSurfaceVariant" />
+</LinearLayout>

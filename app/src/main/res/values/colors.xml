@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Cores do Dialog Maker original -->
+    <color name="dm_header">#FF455A64</color>
+    <color name="dm_preview">#FF90A4AE</color>
+    <color name="dm_bg">#FF303030</color>
+    <color name="dm_label">#FFA9B7C6</color>
+    <color name="dm_input_text">#FFBDC1C6</color>
+    <color name="dm_blue">#FF3298F2</color>
+    <color name="dm_purple">#FF6742D7</color>
+    <color name="dm_green">#FF20CF92</color>
+</resources>

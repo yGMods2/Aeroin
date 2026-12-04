@@ -3,6 +3,21 @@
 Recriação do **BotX Dialog Maker 1.1** em Java puro. Não usa bibliotecas `.so`, então
 roda igual em aparelhos 32 bits e 64 bits (inclusive os que só aceitam 64 bits).
 
+## Visual
+Material 3 (biblioteca oficial `com.google.android.material`) no estilo Expressive:
+cards de 28 dp, botões pílula que "achatam" ao toque, sliders grossos, grupos de botões
+conectados, chips de preset e um preview que "quica" ao mudar o formato.
+Paleta feita com as cores do original (#455A64, #90A4AE, #303030, #3298F2, #6742D7, #20CF92).
+
+## Personalização do dialog gerado
+- Arredondamento de cada canto separado (ou os 4 juntos) + presets: Quadrado, Suave,
+  Expressivo, Extra, Folha, Gota, Ticket
+- Borda (espessura e cor), espaçamento interno, largura (% da tela), escurecimento do fundo
+- Tamanho do título, mensagem e botões
+- Botões: Texto, Preenchido ou Contorno, com arredondamento e espaço entre eles
+- Fechar ao tocar fora (sim/não)
+- A última configuração fica salva
+
 ## O que faz (igual ao original)
 - Preview ao vivo do dialog enquanto você digita
 - Título, mensagem, botão positivo (abre URL) e botão negativo (fecha)
@@ -19,15 +34,15 @@ invoke-static {p0}, LbotX/OoOo;->Show(Landroid/content/Context;)V
 ```
 
 ## APK pronto
-Já tem um APK assinado e pronto pra instalar em [`release/DialogMaker64_2.0-x64.apk`](release/DialogMaker64_2.0-x64.apk)
-(Java puro, sem libs `.so` — roda em 32 e 64 bits).
+Cada push buildado pelo GitHub Actions publica o APK em **[Releases](../../releases)**
+(e também como artifact do run). É só baixar a versão mais recente e instalar.
 
 ## Como compilar
 
 ### Opção 1 – GitHub Actions (sem PC)
-1. Crie um repositório no GitHub e envie esta pasta inteira (incluindo `.github/`).
+1. Envie esta pasta inteira para o repositório (incluindo `.github/`).
 2. Abra a aba **Actions** → o workflow "Build APK" roda sozinho.
-3. Quando terminar, baixe o artifact **DialogMaker64-apk** e instale o APK.
+3. Quando terminar, pegue o APK em **Releases** ou baixe o artifact **DialogMaker64-apk**.
 
 ### Opção 2 – Android Studio
 Abra a pasta como projeto e use *Build → Build APK(s)*.
