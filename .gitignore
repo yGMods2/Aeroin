@@ -1,0 +1,10 @@
+# Build outputs
+build/
+app/build/
+.gradle/
+bin/
+gen/
+local.properties
+*.iml
+.idea/
+.DS_Store

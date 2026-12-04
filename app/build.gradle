@@ -1,0 +1,29 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'botX.rahat.dialog'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'botX.rahat.dialog64'
+        minSdk 21
+        targetSdk 34
+        versionCode 2
+        versionName '2.0-x64'
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // Assina o release com a chave de debug para gerar um APK instalavel direto.
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
