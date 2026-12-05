@@ -6,7 +6,10 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -512,6 +515,9 @@ public class DialogMaker extends AppCompatActivity {
         toggle(bg, "Direção do degradê", new String[]{"Vertical", "Horizontal", "Diagonal"},
                 scfg.gradientOrientation, v -> scfg.gradientOrientation = v);
         gsw.setOnCheckedChangeListener((b, on) -> { scfg.gradient = on; refreshPreview(); });
+        toggle(bg, "Molde decorativo (Expressive)", new String[]{"Nenhum", "Bolhas", "Ondas", "Pontos"},
+                scfg.bgDecor, v -> scfg.bgDecor = v);
+        colorRow(bg, "Cor do molde", scfg.decorColor, c -> scfg.decorColor = c);
 
         // ---- icone central
         LinearLayout ic = section("Ícone central", "Emoji, cartão ou imagem da galeria");
@@ -557,7 +563,7 @@ public class DialogMaker extends AppCompatActivity {
 
         // ---- progresso
         LinearLayout pr = section("Progresso", "Indicador de carregamento");
-        toggle(pr, "Tipo", new String[]{"Nenhum", "Círculo", "Barra"},
+        toggle(pr, "Tipo", new String[]{"Nenhum", "Círculo", "Barra", "Ondulado"},
                 scfg.progressMode, v -> scfg.progressMode = v);
         colorRow(pr, "Cor", scfg.progressColor, c -> scfg.progressColor = c);
 
@@ -603,6 +609,94 @@ public class DialogMaker extends AppCompatActivity {
 
     private File splashImageFile() {
         return new File(getFilesDir(), "splash_image.png");
+    }
+
+    // ---------- geradores Material 3 Expressive ----------
+
+    private Bitmap decorBitmap(int mode, int w, int h) {
+        Bitmap bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(bm);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        int base = scfg.decorColor;
+        int alpha = base >>> 24;
+        int a1 = base;
+        int a2 = ((Math.min(255, alpha + 36)) << 24) | (base & 0x00FFFFFF);
+        if (mode == 2) {
+            p.setStyle(Paint.Style.FILL);
+            for (int k = 0; k < 3; k++) {
+                p.setColor(k % 2 == 0 ? a1 : a2);
+                waveBand(cv, p, w, h, h * (0.28f + 0.26f * k), h * 0.05f);
+            }
+        } else if (mode == 3) {
+            java.util.Random r = new java.util.Random(7);
+            for (int k = 0; k < 44; k++) {
+                p.setColor(k % 2 == 0 ? a1 : a2);
+                float rad = w * (0.008f + 0.028f * r.nextFloat());
+                cv.drawCircle(r.nextFloat() * w, r.nextFloat() * h, rad, p);
+            }
+        } else {
+            p.setColor(a1); blob(cv, p, w * 0.16f, h * 0.16f, w * 0.34f);
+            p.setColor(a2); blob(cv, p, w * 0.90f, h * 0.40f, w * 0.30f);
+            p.setColor(a1); blob(cv, p, w * 0.14f, h * 0.84f, w * 0.26f);
+            p.setColor(a2); blob(cv, p, w * 0.86f, h * 0.90f, w * 0.34f);
+        }
+        return bm;
+    }
+
+    private void blob(Canvas cv, Paint p, float cx, float cy, float rad) {
+        Path path = new Path();
+        float[] rr = {1f, 0.84f, 1.12f, 0.9f, 1.05f, 0.8f, 1.14f, 0.92f};
+        int n = rr.length;
+        double step = Math.PI * 2 / n;
+        for (int k = 0; k <= n; k++) {
+            double ang = k * step;
+            float r2 = rad * rr[k % n];
+            float x = cx + (float) Math.cos(ang) * r2;
+            float y = cy + (float) Math.sin(ang) * r2 * 0.92f;
+            if (k == 0) path.moveTo(x, y); else path.lineTo(x, y);
+        }
+        path.close();
+        cv.drawPath(path, p);
+    }
+
+    private void waveBand(Canvas cv, Paint p, int w, int h, float midY, float amp) {
+        Path path = new Path();
+        path.moveTo(0, midY);
+        int stepX = Math.max(1, w / 40);
+        for (int x = 0; x <= w; x += stepX) {
+            float y = midY + (float) Math.sin(x / (w / 6.0)) * amp;
+            path.lineTo(x, y);
+        }
+        path.lineTo(w, h);
+        path.lineTo(0, h);
+        path.close();
+        cv.drawPath(path, p);
+    }
+
+    private Bitmap waveBitmap(int color, int w, int h) {
+        Bitmap bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(bm);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(h * 0.26f);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        p.setColor(color);
+        Path path = new Path();
+        float midY = h / 2f, amp = h * 0.30f;
+        int periods = 8;
+        int stepX = Math.max(1, w / 220);
+        for (int x = 0; x <= w; x += stepX) {
+            float y = midY + (float) Math.sin(x * (Math.PI * 2 * periods) / w) * amp;
+            if (x == 0) path.moveTo(x, y); else path.lineTo(x, y);
+        }
+        cv.drawPath(path, p);
+        return bm;
+    }
+
+    private static byte[] png(Bitmap bm) throws java.io.IOException {
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        bm.compress(Bitmap.CompressFormat.PNG, 100, o);
+        return o.toByteArray();
     }
 
     private void pickSplashImage() {
@@ -854,6 +948,15 @@ public class DialogMaker extends AppCompatActivity {
         }
         splashArea.setBackground(bg);
 
+        // molde decorativo (Expressive) atras do conteudo
+        if (scfg.bgDecor != 0) {
+            ImageView decor = new ImageView(this);
+            decor.setImageBitmap(decorBitmap(scfg.bgDecor, 520, 640));
+            decor.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            splashArea.addView(decor, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
@@ -913,7 +1016,24 @@ public class DialogMaker extends AppCompatActivity {
             box.addView(s, lp);
         }
 
-        if (scfg.progressMode != 0) {
+        if (scfg.progressMode == 3) {
+            // ondulado (Expressive): onda rolando
+            FrameLayout clip = new FrameLayout(this);
+            clip.setClipChildren(true);
+            ImageView wv = new ImageView(this);
+            wv.setImageBitmap(waveBitmap(scfg.progressColor, 440, 44));
+            wv.setScaleType(ImageView.ScaleType.FIT_XY);
+            clip.addView(wv, new FrameLayout.LayoutParams(dp(440), dp(22)));
+            android.view.animation.TranslateAnimation an = new android.view.animation.TranslateAnimation(
+                    0, -dp(220), 0, 0);
+            an.setRepeatCount(android.view.animation.Animation.INFINITE);
+            an.setDuration(1200);
+            an.setInterpolator(new android.view.animation.LinearInterpolator());
+            wv.startAnimation(an);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(220), dp(22));
+            lp.topMargin = dp(18);
+            box.addView(clip, lp);
+        } else if (scfg.progressMode != 0) {
             ProgressBar pb = scfg.progressMode == 2
                     ? new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
                     : new ProgressBar(this);
@@ -1146,7 +1266,9 @@ public class DialogMaker extends AppCompatActivity {
                 Prefs.save(this, "splash_maker_config", scfg);
                 byte[] img = (scfg.centerMode == 3 && scfg.hasImage && splashImageFile().exists())
                         ? readFile(splashImageFile()) : null;
-                SplashSmali gen = new SplashSmali(scfg, img);
+                byte[] decorB = scfg.bgDecor != 0 ? png(decorBitmap(scfg.bgDecor, 720, 1280)) : null;
+                byte[] waveB = scfg.progressMode == 3 ? png(waveBitmap(scfg.progressColor, 880, 48)) : null;
+                SplashSmali gen = new SplashSmali(scfg, img, decorB, waveB);
                 data = patch ? gen.buildPatch() : gen.buildZip();
                 name = (patch ? "Splash_Patch_" : "Splash_Zip_") + stamp() + ".zip";
             } else {

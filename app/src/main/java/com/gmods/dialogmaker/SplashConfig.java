@@ -33,9 +33,14 @@ public class SplashConfig {
     public float subtitleSize = 14;
 
     // ---- progresso
-    /** 0 nenhum, 1 circulo, 2 barra. */
+    /** 0 nenhum, 1 circulo, 2 barra, 3 ondulado (Material 3 Expressive). */
     public int progressMode = 1;
     public int progressColor = 0xFF8A7CFF;
+
+    // ---- moldes de fundo (Material 3 Expressive)
+    /** 0 nenhum, 1 bolhas, 2 ondas, 3 pontos. */
+    public int bgDecor = 1;
+    public int decorColor = 0x2EFFFFFF;
 
     // ---- rodape
     public String footerText = "Powered by GMods";

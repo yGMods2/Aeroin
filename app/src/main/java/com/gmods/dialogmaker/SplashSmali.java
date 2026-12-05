@@ -22,22 +22,40 @@ public class SplashSmali {
     public static final String TYPE = "L" + PKG + "/" + CLS + ";";
     public static final String RUNNABLE = "L" + PKG + "/" + CLS + "$1;";
     public static final String ASSET = "dmx_splash.png";
+    public static final String ASSET_BG = "dmx_splash_bg.png";
+    public static final String ASSET_WAVE = "dmx_wave.png";
     public static final String HOOK =
             "invoke-static {p0}, " + TYPE + "->Show(Landroid/content/Context;)V";
 
     private static final Charset UTF8 = Charset.forName("UTF-8");
 
     private final SplashConfig c;
-    private final byte[] image; // null quando nao ha imagem
+    private final byte[] image; // imagem central (null se nao houver)
+    private final byte[] decor; // molde de fundo (null se nao houver)
+    private final byte[] wave;  // onda do progresso (null se nao houver)
     private final StringBuilder sb = new StringBuilder();
 
-    public SplashSmali(SplashConfig config, byte[] image) {
+    public SplashSmali(SplashConfig config, byte[] image, byte[] decor, byte[] wave) {
         this.c = config;
         this.image = image;
+        this.decor = decor;
+        this.wave = wave;
     }
 
     private boolean useImage() {
         return c.centerMode == 3 && image != null && image.length > 0;
+    }
+
+    private boolean useDecor() {
+        return c.bgDecor != 0 && decor != null && decor.length > 0;
+    }
+
+    private boolean useWave() {
+        return c.progressMode == 3 && wave != null && wave.length > 0;
+    }
+
+    private boolean anyAsset() {
+        return useImage() || useDecor() || useWave();
     }
 
     private void l(String s) { sb.append(s).append('\n'); }
@@ -138,8 +156,88 @@ public class SplashSmali {
         l("");
     }
 
+    /** Camada de molde decorativo (imagem) sobre o fundo, abaixo do conteudo. */
+    private void decor() {
+        if (!useDecor()) return;
+        i("invoke-virtual {p0}, Landroid/content/Context;->getAssets()Landroid/content/res/AssetManager;");
+        i("move-result-object v4");
+        i("const-string v5, \"" + ASSET_BG + "\"");
+        i("invoke-virtual {v4, v5}, Landroid/content/res/AssetManager;->open(Ljava/lang/String;)Ljava/io/InputStream;");
+        i("move-result-object v4");
+        i("invoke-static {v4}, Landroid/graphics/BitmapFactory;->decodeStream(Ljava/io/InputStream;)Landroid/graphics/Bitmap;");
+        i("move-result-object v5");
+        i("new-instance v4, Landroid/widget/ImageView;");
+        i("invoke-direct {v4, p0}, Landroid/widget/ImageView;-><init>(Landroid/content/Context;)V");
+        i("invoke-virtual {v4, v5}, Landroid/widget/ImageView;->setImageBitmap(Landroid/graphics/Bitmap;)V");
+        i("sget-object v5, Landroid/widget/ImageView$ScaleType;->CENTER_CROP:Landroid/widget/ImageView$ScaleType;");
+        i("invoke-virtual {v4, v5}, Landroid/widget/ImageView;->setScaleType(Landroid/widget/ImageView$ScaleType;)V");
+        i("new-instance v5, Landroid/widget/FrameLayout$LayoutParams;");
+        i("const/4 v6, -0x1");
+        i("invoke-direct {v5, v6, v6}, Landroid/widget/FrameLayout$LayoutParams;-><init>(II)V");
+        i("invoke-virtual {v1, v4, v5}, Landroid/widget/FrameLayout;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V");
+        l("");
+    }
+
+    /** Progresso ondulado (Material 3 Expressive): onda que rola horizontalmente. */
+    private void wavyProgress() {
+        // container que recorta (v4)
+        i("new-instance v4, Landroid/widget/FrameLayout;");
+        i("invoke-direct {v4, p0}, Landroid/widget/FrameLayout;-><init>(Landroid/content/Context;)V");
+        i("const/4 v5, 0x1");
+        i("invoke-virtual {v4, v5}, Landroid/view/ViewGroup;->setClipChildren(Z)V");
+        // ImageView da onda (v5)
+        i("invoke-virtual {p0}, Landroid/content/Context;->getAssets()Landroid/content/res/AssetManager;");
+        i("move-result-object v5");
+        i("const-string v6, \"" + ASSET_WAVE + "\"");
+        i("invoke-virtual {v5, v6}, Landroid/content/res/AssetManager;->open(Ljava/lang/String;)Ljava/io/InputStream;");
+        i("move-result-object v5");
+        i("invoke-static {v5}, Landroid/graphics/BitmapFactory;->decodeStream(Ljava/io/InputStream;)Landroid/graphics/Bitmap;");
+        i("move-result-object v6");
+        i("new-instance v5, Landroid/widget/ImageView;");
+        i("invoke-direct {v5, p0}, Landroid/widget/ImageView;-><init>(Landroid/content/Context;)V");
+        i("invoke-virtual {v5, v6}, Landroid/widget/ImageView;->setImageBitmap(Landroid/graphics/Bitmap;)V");
+        i("sget-object v6, Landroid/widget/ImageView$ScaleType;->FIT_XY:Landroid/widget/ImageView$ScaleType;");
+        i("invoke-virtual {v5, v6}, Landroid/widget/ImageView;->setScaleType(Landroid/widget/ImageView$ScaleType;)V");
+        // params do ImageView: 2W x H
+        i("new-instance v6, Landroid/widget/FrameLayout$LayoutParams;");
+        dpInt("v10", 440);
+        dpInt("v11", 22);
+        i("invoke-direct {v6, v10, v11}, Landroid/widget/FrameLayout$LayoutParams;-><init>(II)V");
+        i("invoke-virtual {v4, v5, v6}, Landroid/widget/FrameLayout;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V");
+        // animacao de translacao infinita (0 -> -W)
+        i("new-instance v10, Landroid/view/animation/TranslateAnimation;");
+        i("const v11, 0x0");
+        dpFloat("v12", 220);
+        i("neg-float v12, v12");
+        i("const v13, 0x0");
+        i("invoke-direct {v10, v11, v12, v13, v13}, Landroid/view/animation/TranslateAnimation;-><init>(FFFF)V");
+        i("const/4 v11, -0x1");
+        i("invoke-virtual {v10, v11}, Landroid/view/animation/Animation;->setRepeatCount(I)V");
+        i("const-wide/16 v12, 0x4b0");
+        i("invoke-virtual {v10, v12, v13}, Landroid/view/animation/Animation;->setDuration(J)V");
+        i("new-instance v11, Landroid/view/animation/LinearInterpolator;");
+        i("invoke-direct {v11}, Landroid/view/animation/LinearInterpolator;-><init>()V");
+        i("invoke-virtual {v10, v11}, Landroid/view/animation/Animation;->setInterpolator(Landroid/view/animation/Interpolator;)V");
+        i("invoke-virtual {v5, v10}, Landroid/view/View;->startAnimation(Landroid/view/animation/Animation;)V");
+        // params do container no box (W x H, centralizado, com margem)
+        i("new-instance v6, Landroid/widget/LinearLayout$LayoutParams;");
+        dpInt("v10", 220);
+        dpInt("v11", 22);
+        i("invoke-direct {v6, v10, v11}, Landroid/widget/LinearLayout$LayoutParams;-><init>(II)V");
+        i("const/16 v12, 0x11");
+        i("iput v12, v6, Landroid/widget/LinearLayout$LayoutParams;->gravity:I");
+        dpInt("v12", 22);
+        i("iput v12, v6, Landroid/view/ViewGroup$MarginLayoutParams;->topMargin:I");
+        i("invoke-virtual {v8, v4, v6}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V");
+        l("");
+    }
+
     private void progress() {
         if (c.progressMode == 0) return;
+        if (c.progressMode == 3) {
+            if (useWave()) wavyProgress();
+            return;
+        }
         if (c.progressMode == 2) {
             i("new-instance v4, Landroid/widget/ProgressBar;");
             i("const/4 v5, 0x0");
@@ -328,6 +426,7 @@ public class SplashSmali {
         i("new-instance v1, Landroid/widget/FrameLayout;");
         i("invoke-direct {v1, p0}, Landroid/widget/FrameLayout;-><init>(Landroid/content/Context;)V");
         background();
+        decor();
         // box central
         i("new-instance v8, Landroid/widget/LinearLayout;");
         i("invoke-direct {v8, p0}, Landroid/widget/LinearLayout;-><init>(Landroid/content/Context;)V");
@@ -418,8 +517,8 @@ public class SplashSmali {
     }
 
     public String hookTxt() {
-        String extra = useImage()
-                ? "   Copie tambem assets/" + ASSET + " para a pasta assets do APK.\n"
+        String extra = anyAsset()
+                ? "   Copie tambem a pasta assets/ deste zip para a pasta assets do APK.\n"
                 : "";
         return "Dialog Maker x64 - Splash screen (como aplicar manualmente)\n"
                 + "==========================================================\n\n"
@@ -450,7 +549,7 @@ public class SplashSmali {
         p.append("EXTRACT:\ntrue\n");
         p.append("SOURCE:\nsmali.zip\n");
         p.append("[/ADD_FILES]\n");
-        if (useImage()) {
+        if (anyAsset()) {
             p.append("\n[ADD_FILES]\n");
             p.append("TARGET:\nassets\n");
             p.append("EXTRACT:\ntrue\n");
@@ -466,6 +565,8 @@ public class SplashSmali {
         put(zos, "smali/" + PKG + "/" + CLS + ".smali", mainSmali());
         put(zos, "smali/" + PKG + "/" + CLS + "$1.smali", runnableSmali());
         if (useImage()) putBytes(zos, "assets/" + ASSET, image);
+        if (useDecor()) putBytes(zos, "assets/" + ASSET_BG, decor);
+        if (useWave()) putBytes(zos, "assets/" + ASSET_WAVE, wave);
         put(zos, "hook.txt", hookTxt());
         zos.close();
         return bos.toByteArray();
@@ -484,10 +585,12 @@ public class SplashSmali {
         zos.putNextEntry(new ZipEntry("smali.zip"));
         zos.write(inner.toByteArray());
         zos.closeEntry();
-        if (useImage()) {
+        if (anyAsset()) {
             ByteArrayOutputStream a = new ByteArrayOutputStream();
             ZipOutputStream az = new ZipOutputStream(a);
-            putBytes(az, ASSET, image);
+            if (useImage()) putBytes(az, ASSET, image);
+            if (useDecor()) putBytes(az, ASSET_BG, decor);
+            if (useWave()) putBytes(az, ASSET_WAVE, wave);
             az.close();
             zos.putNextEntry(new ZipEntry("assets.zip"));
             zos.write(a.toByteArray());
