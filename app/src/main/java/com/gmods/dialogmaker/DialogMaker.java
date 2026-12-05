@@ -2,7 +2,10 @@ package com.gmods.dialogmaker;
 
 import android.Manifest;
 import android.animation.ValueAnimator;
+import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -18,12 +21,20 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.OvershootInterpolator;
+import android.net.Uri;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.button.MaterialButtonToggleGroup;
@@ -65,6 +76,7 @@ public class DialogMaker extends AppCompatActivity {
     private final SplashConfig scfg = new SplashConfig();
     private final LoginConfig lcfg = new LoginConfig();
     private int mode = 0; // 0 dialog, 1 toast, 2 splash, 3 login
+    private static final int REQ_SPLASH_IMG = 71;
     private MaterialCardView toastPreviewFrame, splashPreviewFrame, loginPreviewFrame;
     private FrameLayout toastArea, splashArea, loginArea;
     private TextView tvToast;
@@ -492,22 +504,75 @@ public class DialogMaker extends AppCompatActivity {
     }
 
     private void buildSplashSections() {
-        LinearLayout tx = section("Textos", "Título e subtítulo da splash");
-        input(tx, "Título", scfg.title, false, s -> scfg.title = s);
-        input(tx, "Subtítulo", scfg.subtitle, false, s -> scfg.subtitle = s);
-
-        LinearLayout col = section("Cores", "Toque no quadrado para abrir o seletor");
-        colorRow(col, "Fundo", scfg.backgroundColor, c -> scfg.backgroundColor = c);
-        MaterialSwitch gsw = switchRow(col, "Fundo em degradê", scfg.gradient);
-        colorRow(col, "Fundo (2ª cor do degradê)", scfg.backgroundColor2, c -> scfg.backgroundColor2 = c);
-        colorRow(col, "Título", scfg.titleColor, c -> scfg.titleColor = c);
-        colorRow(col, "Subtítulo", scfg.subtitleColor, c -> scfg.subtitleColor = c);
+        // ---- fundo
+        LinearLayout bg = section("Fundo", "Cor ou degradê da tela");
+        colorRow(bg, "Cor do fundo", scfg.backgroundColor, c -> scfg.backgroundColor = c);
+        MaterialSwitch gsw = switchRow(bg, "Fundo em degradê", scfg.gradient);
+        colorRow(bg, "2ª cor do degradê", scfg.backgroundColor2, c -> scfg.backgroundColor2 = c);
+        toggle(bg, "Direção do degradê", new String[]{"Vertical", "Horizontal", "Diagonal"},
+                scfg.gradientOrientation, v -> scfg.gradientOrientation = v);
         gsw.setOnCheckedChangeListener((b, on) -> { scfg.gradient = on; refreshPreview(); });
 
-        LinearLayout tp = section("Tamanho do texto", null);
-        slider(tp, "Título", 18, 48, 1, scfg.titleSize, " sp", v -> scfg.titleSize = v);
-        slider(tp, "Subtítulo", 10, 24, 1, scfg.subtitleSize, " sp", v -> scfg.subtitleSize = v);
+        // ---- icone central
+        LinearLayout ic = section("Ícone central", "Emoji, cartão ou imagem da galeria");
+        toggle(ic, "Tipo", new String[]{"Nenhum", "Emoji", "Cartão", "Imagem"},
+                scfg.centerMode, v -> scfg.centerMode = v);
+        final TextInputEditText emo = input(ic, "Emoji", scfg.emoji, false, s -> scfg.emoji = s);
+        View chipsRow = inflater.inflate(R.layout.item_chips, ic, false);
+        ChipGroup chips = chipsRow.findViewById(R.id.chips);
+        for (String e : new String[]{"🚀", "🤖", "⚡", "🎮", "🔥", "⭐", "💎", "🛡️", "❤", "🎯", "🌙", "👑"}) {
+            addEmojiChip(chips, e, emo);
+        }
+        ic.addView(chipsRow);
+        slider(ic, "Tamanho do emoji", 24, 72, 1, scfg.emojiSize, " sp", v -> scfg.emojiSize = v);
+        colorRow(ic, "Cor do cartão", scfg.badgeColor, c -> scfg.badgeColor = c);
+        slider(ic, "Arredondamento do cartão", 0, 50, 1, scfg.badgeCorner, " dp", v -> scfg.badgeCorner = v);
+        slider(ic, "Tamanho do cartão", 60, 160, 2, scfg.badgeSize, " dp", v -> scfg.badgeSize = Math.round(v));
+        // imagem
+        MaterialButton pick = new MaterialButton(this);
+        pick.setText("Escolher imagem da galeria");
+        pick.setOnClickListener(v -> pickSplashImage());
+        ic.addView(pick);
+        MaterialButton rem = new MaterialButton(this);
+        rem.setText(scfg.hasImage ? "Remover imagem" : "(nenhuma imagem)");
+        rem.setEnabled(scfg.hasImage);
+        rem.setOnClickListener(v -> {
+            splashImageFile().delete();
+            scfg.hasImage = false;
+            rem.setText("(nenhuma imagem)");
+            rem.setEnabled(false);
+            refreshPreview();
+        });
+        ic.addView(rem);
+        slider(ic, "Tamanho da imagem", 48, 220, 2, scfg.imageSize, " dp", v -> scfg.imageSize = Math.round(v));
 
+        // ---- textos
+        LinearLayout tx = section("Textos", "Título e subtítulo");
+        input(tx, "Título", scfg.title, false, s -> scfg.title = s);
+        input(tx, "Subtítulo", scfg.subtitle, false, s -> scfg.subtitle = s);
+        colorRow(tx, "Cor do título", scfg.titleColor, c -> scfg.titleColor = c);
+        colorRow(tx, "Cor do subtítulo", scfg.subtitleColor, c -> scfg.subtitleColor = c);
+        slider(tx, "Tamanho do título", 18, 48, 1, scfg.titleSize, " sp", v -> scfg.titleSize = v);
+        slider(tx, "Tamanho do subtítulo", 10, 24, 1, scfg.subtitleSize, " sp", v -> scfg.subtitleSize = v);
+
+        // ---- progresso
+        LinearLayout pr = section("Progresso", "Indicador de carregamento");
+        toggle(pr, "Tipo", new String[]{"Nenhum", "Círculo", "Barra"},
+                scfg.progressMode, v -> scfg.progressMode = v);
+        colorRow(pr, "Cor", scfg.progressColor, c -> scfg.progressColor = c);
+
+        // ---- rodape
+        LinearLayout ft = section("Rodapé", "Texto fixo na base (vazio = oculto)");
+        input(ft, "Texto", scfg.footerText, false, s -> scfg.footerText = s);
+        colorRow(ft, "Cor", scfg.footerColor, c -> scfg.footerColor = c);
+        slider(ft, "Tamanho", 10, 20, 1, scfg.footerSize, " sp", v -> scfg.footerSize = v);
+
+        // ---- efeito
+        LinearLayout ef = section("Efeito de entrada", null);
+        toggle(ef, "Animação", new String[]{"Nenhum", "Fade", "Pop", "Deslizar"},
+                scfg.effect, v -> scfg.effect = v);
+
+        // ---- duracao
         LinearLayout beh = section("Duração e comportamento", null);
         slider(beh, "Duração", 500, 6000, 100, scfg.durationMs, " ms", v -> scfg.durationMs = Math.round(v));
         TextInputEditText n = input(beh, "Quantas vezes mostrar (0 = sempre)",
@@ -521,6 +586,63 @@ public class DialogMaker extends AppCompatActivity {
         n.setInputType(InputType.TYPE_CLASS_NUMBER);
 
         buildExport();
+    }
+
+    private void addEmojiChip(ChipGroup group, final String emoji, final TextInputEditText target) {
+        Chip chip = (Chip) inflater.inflate(R.layout.item_chip, group, false);
+        chip.setText(emoji);
+        chip.setOnClickListener(v -> {
+            scfg.emoji = emoji;
+            if (scfg.centerMode == 0 || scfg.centerMode == 3) scfg.centerMode = 2;
+            target.setText(emoji);
+            refreshPreview();
+            bounce();
+        });
+        group.addView(chip);
+    }
+
+    private File splashImageFile() {
+        return new File(getFilesDir(), "splash_image.png");
+    }
+
+    private void pickSplashImage() {
+        Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+        i.setType("image/*");
+        try {
+            startActivityForResult(Intent.createChooser(i, "Escolher imagem"), REQ_SPLASH_IMG);
+        } catch (Exception e) {
+            Toast.makeText(this, "Nenhuma galeria encontrada", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req == REQ_SPLASH_IMG && res == RESULT_OK && data != null && data.getData() != null) {
+            try {
+                Uri uri = data.getData();
+                InputStream is = getContentResolver().openInputStream(uri);
+                Bitmap bmp = BitmapFactory.decodeStream(is);
+                if (is != null) is.close();
+                if (bmp == null) throw new Exception("imagem inválida");
+                // reduz para no maximo 512px mantendo proporcao
+                int max = 512;
+                int w = bmp.getWidth(), h = bmp.getHeight();
+                if (w > max || h > max) {
+                    float sc = Math.min(max / (float) w, max / (float) h);
+                    bmp = Bitmap.createScaledBitmap(bmp, Math.round(w * sc), Math.round(h * sc), true);
+                }
+                FileOutputStream fos = new FileOutputStream(splashImageFile());
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, fos);
+                fos.close();
+                scfg.hasImage = true;
+                scfg.centerMode = 3;
+                Prefs.save(this, "splash_maker_config", scfg);
+                if (mode == 2) switchMode(2); // reconstroi a aba para refletir
+            } catch (Exception e) {
+                Toast.makeText(this, "Erro ao carregar imagem: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            }
+        }
     }
 
     private void buildLoginSections() {
@@ -721,32 +843,106 @@ public class DialogMaker extends AppCompatActivity {
     private void refreshSplashPreview() {
         splashArea.removeAllViews();
         GradientDrawable bg = new GradientDrawable();
-        if (scfg.gradient) bg.setColors(new int[]{scfg.backgroundColor, scfg.backgroundColor2});
-        else bg.setColor(scfg.backgroundColor);
+        if (scfg.gradient) {
+            GradientDrawable.Orientation o = scfg.gradientOrientation == 1 ? GradientDrawable.Orientation.LEFT_RIGHT
+                    : scfg.gradientOrientation == 2 ? GradientDrawable.Orientation.TL_BR
+                    : GradientDrawable.Orientation.TOP_BOTTOM;
+            bg.setOrientation(o);
+            bg.setColors(new int[]{scfg.backgroundColor, scfg.backgroundColor2});
+        } else {
+            bg.setColor(scfg.backgroundColor);
+        }
         splashArea.setBackground(bg);
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
 
-        TextView t = new TextView(this);
-        t.setText(scfg.title);
-        t.setTextColor(scfg.titleColor);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, scfg.titleSize);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setGravity(Gravity.CENTER);
-        box.addView(t);
+        // icone central
+        if (scfg.centerMode == 3 && scfg.hasImage) {
+            Bitmap bmp = BitmapFactory.decodeFile(splashImageFile().getAbsolutePath());
+            if (bmp != null) {
+                ImageView iv = new ImageView(this);
+                iv.setImageBitmap(bmp);
+                iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                int sz = dp(scfg.imageSize);
+                box.addView(iv, new LinearLayout.LayoutParams(sz, sz));
+            }
+        } else if (scfg.centerMode == 1 || scfg.centerMode == 2) {
+            TextView em = new TextView(this);
+            em.setText(scfg.emoji);
+            em.setTextSize(TypedValue.COMPLEX_UNIT_SP, scfg.emojiSize);
+            em.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams elp;
+            if (scfg.centerMode == 2) {
+                GradientDrawable badge = new GradientDrawable();
+                badge.setColor(scfg.badgeColor);
+                badge.setCornerRadius(scfg.badgeCorner * density);
+                em.setBackground(badge);
+                int b = dp(scfg.badgeSize);
+                elp = new LinearLayout.LayoutParams(b, b);
+            } else {
+                elp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
+            box.addView(em, elp);
+        }
 
-        TextView s = new TextView(this);
-        s.setText(scfg.subtitle);
-        s.setTextColor(scfg.subtitleColor);
-        s.setTextSize(TypedValue.COMPLEX_UNIT_SP, scfg.subtitleSize);
-        s.setGravity(Gravity.CENTER);
-        s.setPadding(0, dp(10), 0, 0);
-        box.addView(s);
+        if (scfg.title.length() > 0) {
+            TextView t = new TextView(this);
+            t.setText(scfg.title);
+            t.setTextColor(scfg.titleColor);
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, scfg.titleSize);
+            t.setTypeface(Typeface.DEFAULT_BOLD);
+            t.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = dp(scfg.centerMode == 0 ? 0 : 16);
+            box.addView(t, lp);
+        }
 
-        splashArea.addView(box, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (scfg.subtitle.length() > 0) {
+            TextView s = new TextView(this);
+            s.setText(scfg.subtitle);
+            s.setTextColor(scfg.subtitleColor);
+            s.setTextSize(TypedValue.COMPLEX_UNIT_SP, scfg.subtitleSize);
+            s.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = dp(8);
+            box.addView(s, lp);
+        }
+
+        if (scfg.progressMode != 0) {
+            ProgressBar pb = scfg.progressMode == 2
+                    ? new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+                    : new ProgressBar(this);
+            if (scfg.progressMode == 2) pb.setIndeterminate(true);
+            pb.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(scfg.progressColor));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    scfg.progressMode == 2 ? dp(160) : ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = dp(18);
+            box.addView(pb, lp);
+        }
+
+        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.gravity = Gravity.CENTER;
+        splashArea.addView(box, blp);
+
+        if (scfg.footerText.length() > 0) {
+            TextView f = new TextView(this);
+            f.setText(scfg.footerText);
+            f.setTextColor(scfg.footerColor);
+            f.setTextSize(TypedValue.COMPLEX_UNIT_SP, scfg.footerSize);
+            f.setGravity(Gravity.CENTER);
+            FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            flp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+            flp.bottomMargin = dp(16);
+            splashArea.addView(f, flp);
+        }
     }
 
     private void refreshLoginPreview() {
@@ -909,6 +1105,16 @@ public class DialogMaker extends AppCompatActivity {
         return Long.toString(System.currentTimeMillis() / 1000L);
     }
 
+    private static byte[] readFile(File f) throws java.io.IOException {
+        java.io.FileInputStream in = new java.io.FileInputStream(f);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        in.close();
+        return out.toByteArray();
+    }
+
     private void export(final boolean patch) {
         String err = mode == 0 ? validate() : mode == 1 ? validateToast()
                 : mode == 2 ? validateSplash() : validateLogin();
@@ -938,7 +1144,9 @@ public class DialogMaker extends AppCompatActivity {
                 name = (patch ? "Toast_Patch_" : "Toast_Zip_") + stamp() + ".zip";
             } else if (mode == 2) {
                 Prefs.save(this, "splash_maker_config", scfg);
-                SplashSmali gen = new SplashSmali(scfg);
+                byte[] img = (scfg.centerMode == 3 && scfg.hasImage && splashImageFile().exists())
+                        ? readFile(splashImageFile()) : null;
+                SplashSmali gen = new SplashSmali(scfg, img);
                 data = patch ? gen.buildPatch() : gen.buildZip();
                 name = (patch ? "Splash_Patch_" : "Splash_Zip_") + stamp() + ".zip";
             } else {

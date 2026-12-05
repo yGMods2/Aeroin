@@ -4,22 +4,48 @@ package com.gmods.dialogmaker;
 public class SplashConfig {
 
     // ---- fundo
-    public int backgroundColor = 0xFF263238;
-    public boolean gradient = false;
-    public int backgroundColor2 = 0xFF37474F;
+    public int backgroundColor = 0xFF1B1B2F;
+    public boolean gradient = true;
+    public int backgroundColor2 = 0xFF2D2B55;
+    /** 0 vertical, 1 horizontal, 2 diagonal. */
+    public int gradientOrientation = 0;
+
+    // ---- icone central
+    /** 0 nenhum, 1 so emoji, 2 emoji dentro de um cartao, 3 imagem (da galeria, em assets). */
+    public int centerMode = 2;
+    public String emoji = "🚀";
+    public float emojiSize = 44;
+    public int badgeColor = 0x33FFFFFF;
+    public float badgeCorner = 22;
+    public int badgeSize = 104;
+    /** true quando ha uma imagem escolhida salva em files/splash_image.png. */
+    public boolean hasImage = false;
+    public int imageSize = 120;
 
     // ---- titulo
     public String title = "Meu App";
     public int titleColor = 0xFFFFFFFF;
-    public float titleSize = 34;
+    public float titleSize = 30;
 
     // ---- subtitulo
-    public String subtitle = "carregando...";
-    public int subtitleColor = 0xFFB0BEC5;
+    public String subtitle = "";
+    public int subtitleColor = 0xFFB9B6E5;
     public float subtitleSize = 14;
 
+    // ---- progresso
+    /** 0 nenhum, 1 circulo, 2 barra. */
+    public int progressMode = 1;
+    public int progressColor = 0xFF8A7CFF;
+
+    // ---- rodape
+    public String footerText = "Powered by GMods";
+    public int footerColor = 0x99FFFFFF;
+    public float footerSize = 13;
+
+    // ---- animacao de entrada: 0 nenhuma, 1 fade, 2 pop, 3 deslizar
+    public int effect = 2;
+
     // ---- comportamento
-    /** Tempo visivel, em milissegundos. */
-    public int durationMs = 1500;
+    public int durationMs = 2000;
     public int showTimes = 0;
 }

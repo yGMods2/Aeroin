@@ -159,7 +159,7 @@
         <FrameLayout
             android:id="@+id/splashArea"
             android:layout_width="match_parent"
-            android:layout_height="220dp" />
+            android:layout_height="300dp" />
     </com.google.android.material.card.MaterialCardView>
 
     <!-- Preview do Login -->
