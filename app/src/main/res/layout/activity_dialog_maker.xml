@@ -12,13 +12,39 @@
         android:layout_height="64dp"
         android:background="@drawable/header_bg">
 
-        <ImageView
+        <LinearLayout
             android:layout_width="wrap_content"
-            android:layout_height="36dp"
+            android:layout_height="wrap_content"
             android:layout_gravity="center"
-            android:adjustViewBounds="true"
-            android:contentDescription="@string/app_name"
-            android:src="@drawable/banner" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:letterSpacing="0.04"
+                android:text="Dialog"
+                android:textColor="#FFFFFFFF"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="7dp"
+                android:background="@drawable/wordmark_accent"
+                android:fontFamily="sans-serif-medium"
+                android:letterSpacing="0.04"
+                android:paddingLeft="9dp"
+                android:paddingTop="2dp"
+                android:paddingRight="9dp"
+                android:paddingBottom="3dp"
+                android:text="Maker"
+                android:textColor="#FFFFFFFF"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+        </LinearLayout>
     </FrameLayout>
 
     <!-- Abas: Dialogo / Toast -->
@@ -116,6 +142,42 @@
                 android:layout_height="wrap_content"
                 android:layout_gravity="bottom|center_horizontal" />
         </FrameLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- Preview da Splash -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/splashPreviewFrame"
+        style="@style/Widget.Material3.CardView.Filled"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginLeft="12dp"
+        android:layout_marginRight="12dp"
+        android:layout_marginTop="12dp"
+        android:visibility="gone"
+        app:cardCornerRadius="32dp">
+
+        <FrameLayout
+            android:id="@+id/splashArea"
+            android:layout_width="match_parent"
+            android:layout_height="220dp" />
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- Preview do Login -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/loginPreviewFrame"
+        style="@style/Widget.Material3.CardView.Filled"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginLeft="12dp"
+        android:layout_marginRight="12dp"
+        android:layout_marginTop="12dp"
+        android:visibility="gone"
+        app:cardCornerRadius="32dp">
+
+        <FrameLayout
+            android:id="@+id/loginArea"
+            android:layout_width="match_parent"
+            android:layout_height="300dp" />
     </com.google.android.material.card.MaterialCardView>
 
     <androidx.core.widget.NestedScrollView

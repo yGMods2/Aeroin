@@ -1,4 +1,4 @@
-package com.ymods.dialogmaker;
+package com.gmods.dialogmaker;
 
 import android.content.ContentResolver;
 import android.content.ContentValues;

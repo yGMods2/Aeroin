@@ -1,4 +1,4 @@
-package com.ymods.dialogmaker;
+package com.gmods.dialogmaker;
 
 import android.Manifest;
 import android.animation.ValueAnimator;
@@ -60,11 +60,13 @@ public class DialogMaker extends AppCompatActivity {
     private LinearLayout pvCard, pvButtons;
     private TextView pvTitle, pvMessage, pvPositive, pvNegative;
 
-    // toast
+    // toast / splash / login
     private final ToastConfig tcfg = new ToastConfig();
-    private int mode = 0; // 0 = dialog, 1 = toast
-    private MaterialCardView toastPreviewFrame;
-    private FrameLayout toastArea;
+    private final SplashConfig scfg = new SplashConfig();
+    private final LoginConfig lcfg = new LoginConfig();
+    private int mode = 0; // 0 dialog, 1 toast, 2 splash, 3 login
+    private MaterialCardView toastPreviewFrame, splashPreviewFrame, loginPreviewFrame;
+    private FrameLayout toastArea, splashArea, loginArea;
     private TextView tvToast;
 
     // cantos
@@ -82,6 +84,8 @@ public class DialogMaker extends AppCompatActivity {
         density = getResources().getDisplayMetrics().density;
         Prefs.load(this, cfg);
         Prefs.loadToast(this, tcfg);
+        Prefs.load(this, "splash_maker_config", scfg);
+        Prefs.load(this, "login_maker_config", lcfg);
         setContentView(R.layout.activity_dialog_maker);
         inflater = LayoutInflater.from(this);
 
@@ -97,6 +101,10 @@ public class DialogMaker extends AppCompatActivity {
         toastPreviewFrame = findViewById(R.id.toastPreviewFrame);
         toastArea = findViewById(R.id.toastArea);
         tvToast = findViewById(R.id.tvToast);
+        splashPreviewFrame = findViewById(R.id.splashPreviewFrame);
+        splashArea = findViewById(R.id.splashArea);
+        loginPreviewFrame = findViewById(R.id.loginPreviewFrame);
+        loginArea = findViewById(R.id.loginArea);
 
         setupTabs();
         buildDialogSections();
@@ -111,6 +119,8 @@ public class DialogMaker extends AppCompatActivity {
         super.onPause();
         Prefs.save(this, cfg);
         Prefs.saveToast(this, tcfg);
+        Prefs.save(this, "splash_maker_config", scfg);
+        Prefs.save(this, "login_maker_config", lcfg);
     }
 
     private int dp(float v) {
@@ -405,6 +415,8 @@ public class DialogMaker extends AppCompatActivity {
         TabLayout tabs = findViewById(R.id.tabs);
         tabs.addTab(tabs.newTab().setText("Diálogo"));
         tabs.addTab(tabs.newTab().setText("Toast"));
+        tabs.addTab(tabs.newTab().setText("Splash"));
+        tabs.addTab(tabs.newTab().setText("Login"));
         tabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
             @Override public void onTabSelected(TabLayout.Tab tab) { switchMode(tab.getPosition()); }
             @Override public void onTabUnselected(TabLayout.Tab tab) { }
@@ -414,12 +426,19 @@ public class DialogMaker extends AppCompatActivity {
 
     private void switchMode(int m) {
         mode = m;
-        boolean dialog = (m == 0);
-        previewFrame.setVisibility(dialog ? View.VISIBLE : View.GONE);
-        toastPreviewFrame.setVisibility(dialog ? View.GONE : View.VISIBLE);
+        previewFrame.setVisibility(m == 0 ? View.VISIBLE : View.GONE);
+        toastPreviewFrame.setVisibility(m == 1 ? View.VISIBLE : View.GONE);
+        splashPreviewFrame.setVisibility(m == 2 ? View.VISIBLE : View.GONE);
+        loginPreviewFrame.setVisibility(m == 3 ? View.VISIBLE : View.GONE);
         sections.removeAllViews();
-        if (dialog) buildDialogSections(); else buildToastSections();
-        (dialog ? previewArea : toastArea).post(this::refreshPreview);
+        switch (m) {
+            case 1: buildToastSections(); break;
+            case 2: buildSplashSections(); break;
+            case 3: buildLoginSections(); break;
+            default: buildDialogSections();
+        }
+        FrameLayout area = m == 1 ? toastArea : m == 2 ? splashArea : m == 3 ? loginArea : previewArea;
+        area.post(this::refreshPreview);
     }
 
     private void buildDialogSections() {
@@ -472,6 +491,80 @@ public class DialogMaker extends AppCompatActivity {
         buildExport();
     }
 
+    private void buildSplashSections() {
+        LinearLayout tx = section("Textos", "Título e subtítulo da splash");
+        input(tx, "Título", scfg.title, false, s -> scfg.title = s);
+        input(tx, "Subtítulo", scfg.subtitle, false, s -> scfg.subtitle = s);
+
+        LinearLayout col = section("Cores", "Toque no quadrado para abrir o seletor");
+        colorRow(col, "Fundo", scfg.backgroundColor, c -> scfg.backgroundColor = c);
+        MaterialSwitch gsw = switchRow(col, "Fundo em degradê", scfg.gradient);
+        colorRow(col, "Fundo (2ª cor do degradê)", scfg.backgroundColor2, c -> scfg.backgroundColor2 = c);
+        colorRow(col, "Título", scfg.titleColor, c -> scfg.titleColor = c);
+        colorRow(col, "Subtítulo", scfg.subtitleColor, c -> scfg.subtitleColor = c);
+        gsw.setOnCheckedChangeListener((b, on) -> { scfg.gradient = on; refreshPreview(); });
+
+        LinearLayout tp = section("Tamanho do texto", null);
+        slider(tp, "Título", 18, 48, 1, scfg.titleSize, " sp", v -> scfg.titleSize = v);
+        slider(tp, "Subtítulo", 10, 24, 1, scfg.subtitleSize, " sp", v -> scfg.subtitleSize = v);
+
+        LinearLayout beh = section("Duração e comportamento", null);
+        slider(beh, "Duração", 500, 6000, 100, scfg.durationMs, " ms", v -> scfg.durationMs = Math.round(v));
+        TextInputEditText n = input(beh, "Quantas vezes mostrar (0 = sempre)",
+                Integer.toString(scfg.showTimes), false, s -> {
+                    try {
+                        scfg.showTimes = Integer.parseInt(s.trim());
+                    } catch (NumberFormatException e) {
+                        scfg.showTimes = 0;
+                    }
+                });
+        n.setInputType(InputType.TYPE_CLASS_NUMBER);
+
+        buildExport();
+    }
+
+    private void buildLoginSections() {
+        LinearLayout tx = section("Textos", "Título, campos e botão");
+        input(tx, "Título", lcfg.title, false, s -> lcfg.title = s);
+        input(tx, "Dica do campo de usuário", lcfg.userHint, false, s -> lcfg.userHint = s);
+        input(tx, "Dica do campo de senha", lcfg.passHint, false, s -> lcfg.passHint = s);
+        input(tx, "Texto do botão", lcfg.buttonText, false, s -> lcfg.buttonText = s);
+        TextInputEditText url = input(tx, "URL ao tocar no botão (opcional)", lcfg.url, false, s -> lcfg.url = s);
+        url.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+
+        LinearLayout col = section("Cores", "Toque no quadrado para abrir o seletor");
+        colorRow(col, "Fundo", lcfg.backgroundColor, c -> lcfg.backgroundColor = c);
+        MaterialSwitch gsw = switchRow(col, "Fundo em degradê", lcfg.gradient);
+        colorRow(col, "Fundo (2ª cor)", lcfg.backgroundColor2, c -> lcfg.backgroundColor2 = c);
+        colorRow(col, "Título", lcfg.titleColor, c -> lcfg.titleColor = c);
+        colorRow(col, "Fundo dos campos", lcfg.fieldBgColor, c -> lcfg.fieldBgColor = c);
+        colorRow(col, "Texto dos campos", lcfg.fieldTextColor, c -> lcfg.fieldTextColor = c);
+        colorRow(col, "Dica dos campos", lcfg.hintColor, c -> lcfg.hintColor = c);
+        colorRow(col, "Cor do botão", lcfg.buttonColor, c -> lcfg.buttonColor = c);
+        colorRow(col, "Texto do botão", lcfg.buttonTextColor, c -> lcfg.buttonTextColor = c);
+        gsw.setOnCheckedChangeListener((b, on) -> { lcfg.gradient = on; refreshPreview(); });
+
+        LinearLayout sh = section("Formato", null);
+        slider(sh, "Arredondamento dos campos", 0, 28, 1, lcfg.fieldCorner, " dp", v -> lcfg.fieldCorner = v);
+        slider(sh, "Arredondamento do botão", 0, 40, 1, lcfg.buttonCorner, " dp", v -> lcfg.buttonCorner = v);
+        slider(sh, "Tamanho do título", 16, 40, 1, lcfg.titleSize, " sp", v -> lcfg.titleSize = v);
+
+        LinearLayout beh = section("Comportamento", null);
+        MaterialSwitch sw = switchRow(beh, "Pode fechar (voltar / tocar fora)", lcfg.cancelable);
+        sw.setOnCheckedChangeListener((b, on) -> lcfg.cancelable = on);
+        TextInputEditText n = input(beh, "Quantas vezes mostrar (0 = sempre)",
+                Integer.toString(lcfg.showTimes), false, s -> {
+                    try {
+                        lcfg.showTimes = Integer.parseInt(s.trim());
+                    } catch (NumberFormatException e) {
+                        lcfg.showTimes = 0;
+                    }
+                });
+        n.setInputType(InputType.TYPE_CLASS_NUMBER);
+
+        buildExport();
+    }
+
     // ================================================================== movimento (Expressive)
 
     /** Ao pressionar, o botao "achata" os cantos e volta com efeito de mola. */
@@ -498,7 +591,7 @@ public class DialogMaker extends AppCompatActivity {
     }
 
     private void bounce() {
-        View v = (mode == 0) ? pvCard : tvToast;
+        View v = mode == 1 ? tvToast : mode == 2 ? splashArea : mode == 3 ? loginArea : pvCard;
         v.setScaleX(0.94f);
         v.setScaleY(0.94f);
         v.animate().scaleX(1f).scaleY(1f).setDuration(420)
@@ -527,7 +620,12 @@ public class DialogMaker extends AppCompatActivity {
 
     private void refreshPreview() {
         if (!ready) return;
-        if (mode == 0) refreshDialogPreview(); else refreshToastPreview();
+        switch (mode) {
+            case 1: refreshToastPreview(); break;
+            case 2: refreshSplashPreview(); break;
+            case 3: refreshLoginPreview(); break;
+            default: refreshDialogPreview();
+        }
     }
 
     private void refreshDialogPreview() {
@@ -620,6 +718,98 @@ public class DialogMaker extends AppCompatActivity {
         tvToast.setLayoutParams(lp);
     }
 
+    private void refreshSplashPreview() {
+        splashArea.removeAllViews();
+        GradientDrawable bg = new GradientDrawable();
+        if (scfg.gradient) bg.setColors(new int[]{scfg.backgroundColor, scfg.backgroundColor2});
+        else bg.setColor(scfg.backgroundColor);
+        splashArea.setBackground(bg);
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+
+        TextView t = new TextView(this);
+        t.setText(scfg.title);
+        t.setTextColor(scfg.titleColor);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, scfg.titleSize);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setGravity(Gravity.CENTER);
+        box.addView(t);
+
+        TextView s = new TextView(this);
+        s.setText(scfg.subtitle);
+        s.setTextColor(scfg.subtitleColor);
+        s.setTextSize(TypedValue.COMPLEX_UNIT_SP, scfg.subtitleSize);
+        s.setGravity(Gravity.CENTER);
+        s.setPadding(0, dp(10), 0, 0);
+        box.addView(s);
+
+        splashArea.addView(box, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private void refreshLoginPreview() {
+        loginArea.removeAllViews();
+        GradientDrawable bg = new GradientDrawable();
+        if (lcfg.gradient) bg.setColors(new int[]{lcfg.backgroundColor, lcfg.backgroundColor2});
+        else bg.setColor(lcfg.backgroundColor);
+        loginArea.setBackground(bg);
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        int pad = dp(20);
+        box.setPadding(pad, pad, pad, pad);
+
+        TextView t = new TextView(this);
+        t.setText(lcfg.title);
+        t.setTextColor(lcfg.titleColor);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, lcfg.titleSize);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setGravity(Gravity.CENTER);
+        box.addView(t);
+
+        box.addView(fieldMock(lcfg.userHint));
+        box.addView(fieldMock(lcfg.passHint));
+
+        TextView btn = new TextView(this);
+        btn.setText(lcfg.buttonText);
+        btn.setTextColor(lcfg.buttonTextColor);
+        btn.setGravity(Gravity.CENTER);
+        btn.setTypeface(Typeface.DEFAULT_BOLD);
+        GradientDrawable bd = new GradientDrawable();
+        bd.setColor(lcfg.buttonColor);
+        bd.setCornerRadius(lcfg.buttonCorner * density);
+        btn.setBackground(bd);
+        int bp = dp(12);
+        btn.setPadding(bp, bp, bp, bp);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.topMargin = dp(14);
+        box.addView(btn, blp);
+
+        loginArea.addView(box, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private View fieldMock(String hint) {
+        TextView f = new TextView(this);
+        f.setText(hint);
+        f.setTextColor(lcfg.hintColor);
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(lcfg.fieldBgColor);
+        d.setCornerRadius(lcfg.fieldCorner * density);
+        f.setBackground(d);
+        int p = dp(12);
+        f.setPadding(p, p, p, p);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(10);
+        f.setLayoutParams(lp);
+        return f;
+    }
+
     // ================================================================== cores
 
     static String toHex(int color) {
@@ -704,12 +894,24 @@ public class DialogMaker extends AppCompatActivity {
         return null;
     }
 
+    private String validateSplash() {
+        if (scfg.title.trim().length() == 0 && scfg.subtitle.trim().length() == 0)
+            return "Preencha o título ou o subtítulo";
+        return null;
+    }
+
+    private String validateLogin() {
+        if (lcfg.buttonText.trim().length() == 0) return "Preencha o texto do botão";
+        return null;
+    }
+
     private static String stamp() {
         return Long.toString(System.currentTimeMillis() / 1000L);
     }
 
     private void export(final boolean patch) {
-        String err = (mode == 0) ? validate() : validateToast();
+        String err = mode == 0 ? validate() : mode == 1 ? validateToast()
+                : mode == 2 ? validateSplash() : validateLogin();
         if (err != null) {
             Toast.makeText(this, err, Toast.LENGTH_SHORT).show();
             return;
@@ -729,11 +931,21 @@ public class DialogMaker extends AppCompatActivity {
                 SmaliGenerator gen = new SmaliGenerator(cfg);
                 data = patch ? gen.buildPatch() : gen.buildZip();
                 name = (patch ? "Dialog_Patch_" : "Dialog_Zip_") + stamp() + ".zip";
-            } else {
+            } else if (mode == 1) {
                 Prefs.saveToast(this, tcfg);
                 ToastSmali gen = new ToastSmali(tcfg);
                 data = patch ? gen.buildPatch() : gen.buildZip();
                 name = (patch ? "Toast_Patch_" : "Toast_Zip_") + stamp() + ".zip";
+            } else if (mode == 2) {
+                Prefs.save(this, "splash_maker_config", scfg);
+                SplashSmali gen = new SplashSmali(scfg);
+                data = patch ? gen.buildPatch() : gen.buildZip();
+                name = (patch ? "Splash_Patch_" : "Splash_Zip_") + stamp() + ".zip";
+            } else {
+                Prefs.save(this, "login_maker_config", lcfg);
+                LoginSmali gen = new LoginSmali(lcfg);
+                data = patch ? gen.buildPatch() : gen.buildZip();
+                name = (patch ? "Login_Patch_" : "Login_Zip_") + stamp() + ".zip";
             }
             String where = Exporter.save(this, name, data);
             new MaterialAlertDialogBuilder(this)

@@ -1,4 +1,4 @@
-package com.ymods.dialogmaker;
+package com.gmods.dialogmaker;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;

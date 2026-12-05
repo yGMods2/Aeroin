@@ -1,4 +1,4 @@
-package com.ymods.dialogmaker;
+package com.gmods.dialogmaker;
 
 /**
  * Tudo o que o usuario configura na aba de Toast personalizado.
