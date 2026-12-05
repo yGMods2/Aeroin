@@ -1,4 +1,4 @@
-package botX.rahat.dialog;
+package com.ymods.dialogmaker;
 
 import android.app.Activity;
 import android.content.Intent;

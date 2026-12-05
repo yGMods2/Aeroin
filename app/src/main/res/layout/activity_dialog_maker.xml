@@ -21,6 +21,14 @@
             android:src="@drawable/banner" />
     </FrameLayout>
 
+    <!-- Abas: Dialogo / Toast -->
+    <com.google.android.material.tabs.TabLayout
+        android:id="@+id/tabs"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:tabGravity="fill"
+        app:tabMode="fixed" />
+
     <!-- Preview ao vivo -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/previewFrame"
@@ -79,6 +87,34 @@
                         android:textStyle="bold" />
                 </LinearLayout>
             </LinearLayout>
+        </FrameLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- Preview do Toast -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/toastPreviewFrame"
+        style="@style/Widget.Material3.CardView.Filled"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginLeft="12dp"
+        android:layout_marginRight="12dp"
+        android:layout_marginTop="12dp"
+        android:visibility="gone"
+        app:cardBackgroundColor="@color/dm_preview"
+        app:cardCornerRadius="32dp">
+
+        <FrameLayout
+            android:id="@+id/toastArea"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="170dp"
+            android:padding="20dp">
+
+            <TextView
+                android:id="@+id/tvToast"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|center_horizontal" />
         </FrameLayout>
     </com.google.android.material.card.MaterialCardView>
 

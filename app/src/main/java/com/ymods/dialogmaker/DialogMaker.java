@@ -1,4 +1,4 @@
-package botX.rahat.dialog;
+package com.ymods.dialogmaker;
 
 import android.Manifest;
 import android.animation.ValueAnimator;
@@ -33,6 +33,7 @@ import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.slider.Slider;
+import com.google.android.material.tabs.TabLayout;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
@@ -59,6 +60,13 @@ public class DialogMaker extends AppCompatActivity {
     private LinearLayout pvCard, pvButtons;
     private TextView pvTitle, pvMessage, pvPositive, pvNegative;
 
+    // toast
+    private final ToastConfig tcfg = new ToastConfig();
+    private int mode = 0; // 0 = dialog, 1 = toast
+    private MaterialCardView toastPreviewFrame;
+    private FrameLayout toastArea;
+    private TextView tvToast;
+
     // cantos
     private Slider sAll, sTL, sTR, sBR, sBL;
     private View allRow;
@@ -73,6 +81,7 @@ public class DialogMaker extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         density = getResources().getDisplayMetrics().density;
         Prefs.load(this, cfg);
+        Prefs.loadToast(this, tcfg);
         setContentView(R.layout.activity_dialog_maker);
         inflater = LayoutInflater.from(this);
 
@@ -85,15 +94,12 @@ public class DialogMaker extends AppCompatActivity {
         pvMessage = findViewById(R.id.pvMessage);
         pvPositive = findViewById(R.id.pvPositive);
         pvNegative = findViewById(R.id.pvNegative);
+        toastPreviewFrame = findViewById(R.id.toastPreviewFrame);
+        toastArea = findViewById(R.id.toastArea);
+        tvToast = findViewById(R.id.tvToast);
 
-        buildTextSection();
-        buildColorSection();
-        buildShapeSection();
-        buildTypeSection();
-        buildButtonSection();
-        buildAlignSection();
-        buildBehaviorSection();
-        buildExport();
+        setupTabs();
+        buildDialogSections();
 
         ready = true;
         // a largura do preview depende do tamanho real da area
@@ -104,6 +110,7 @@ public class DialogMaker extends AppCompatActivity {
     protected void onPause() {
         super.onPause();
         Prefs.save(this, cfg);
+        Prefs.saveToast(this, tcfg);
     }
 
     private int dp(float v) {
@@ -392,6 +399,79 @@ public class DialogMaker extends AppCompatActivity {
         sections.addView(v);
     }
 
+    // ================================================================== abas (Dialog / Toast)
+
+    private void setupTabs() {
+        TabLayout tabs = findViewById(R.id.tabs);
+        tabs.addTab(tabs.newTab().setText("Diálogo"));
+        tabs.addTab(tabs.newTab().setText("Toast"));
+        tabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
+            @Override public void onTabSelected(TabLayout.Tab tab) { switchMode(tab.getPosition()); }
+            @Override public void onTabUnselected(TabLayout.Tab tab) { }
+            @Override public void onTabReselected(TabLayout.Tab tab) { }
+        });
+    }
+
+    private void switchMode(int m) {
+        mode = m;
+        boolean dialog = (m == 0);
+        previewFrame.setVisibility(dialog ? View.VISIBLE : View.GONE);
+        toastPreviewFrame.setVisibility(dialog ? View.GONE : View.VISIBLE);
+        sections.removeAllViews();
+        if (dialog) buildDialogSections(); else buildToastSections();
+        (dialog ? previewArea : toastArea).post(this::refreshPreview);
+    }
+
+    private void buildDialogSections() {
+        buildTextSection();
+        buildColorSection();
+        buildShapeSection();
+        buildTypeSection();
+        buildButtonSection();
+        buildAlignSection();
+        buildBehaviorSection();
+        buildExport();
+    }
+
+    private void buildToastSections() {
+        LinearLayout t = section("Texto do Toast", "A mensagem que aparece");
+        input(t, "Texto", tcfg.text, true, s -> tcfg.text = s);
+
+        LinearLayout col = section("Cores", "Toque no quadrado para abrir o seletor");
+        colorRow(col, "Texto", tcfg.textColor, c -> tcfg.textColor = c);
+        colorRow(col, "Fundo", tcfg.backgroundColor, c -> tcfg.backgroundColor = c);
+        colorRow(col, "Borda", tcfg.strokeColor, c -> tcfg.strokeColor = c);
+
+        LinearLayout sh = section("Formato", "Cantos, borda e espaçamento");
+        slider(sh, "Arredondamento", 0, 50, 1, tcfg.cornerRadius, " dp", v -> tcfg.cornerRadius = v);
+        slider(sh, "Espessura da borda", 0, 6, 0.5f, tcfg.strokeWidth, " dp", v -> tcfg.strokeWidth = v);
+        slider(sh, "Espaçamento horizontal", 4, 32, 1, tcfg.paddingH, " dp", v -> tcfg.paddingH = v);
+        slider(sh, "Espaçamento vertical", 4, 24, 1, tcfg.paddingV, " dp", v -> tcfg.paddingV = v);
+        slider(sh, "Tamanho do texto", 10, 28, 1, tcfg.textSize, " sp", v -> tcfg.textSize = v);
+        toggle(sh, "Alinhamento do texto", new String[]{"Esquerda", "Centro", "Direita"},
+                tcfg.textAlign, v -> tcfg.textAlign = v);
+
+        LinearLayout pos = section("Posição e duração", null);
+        // ordem bate com as constantes GRAV_BOTTOM=0, GRAV_CENTER=1, GRAV_TOP=2
+        toggle(pos, "Posição na tela", new String[]{"Base", "Centro", "Topo"},
+                tcfg.gravity, v -> tcfg.gravity = v);
+        slider(pos, "Distância da borda", 0, 240, 2, tcfg.yOffset, " dp", v -> tcfg.yOffset = Math.round(v));
+        toggle(pos, "Duração", new String[]{"Curta", "Longa"}, tcfg.duration, v -> tcfg.duration = v);
+
+        LinearLayout beh = section("Comportamento", null);
+        TextInputEditText n = input(beh, "Quantas vezes mostrar (0 = sempre)",
+                Integer.toString(tcfg.showTimes), false, s -> {
+                    try {
+                        tcfg.showTimes = Integer.parseInt(s.trim());
+                    } catch (NumberFormatException e) {
+                        tcfg.showTimes = 0;
+                    }
+                });
+        n.setInputType(InputType.TYPE_CLASS_NUMBER);
+
+        buildExport();
+    }
+
     // ================================================================== movimento (Expressive)
 
     /** Ao pressionar, o botao "achata" os cantos e volta com efeito de mola. */
@@ -418,9 +498,10 @@ public class DialogMaker extends AppCompatActivity {
     }
 
     private void bounce() {
-        pvCard.setScaleX(0.94f);
-        pvCard.setScaleY(0.94f);
-        pvCard.animate().scaleX(1f).scaleY(1f).setDuration(420)
+        View v = (mode == 0) ? pvCard : tvToast;
+        v.setScaleX(0.94f);
+        v.setScaleY(0.94f);
+        v.animate().scaleX(1f).scaleY(1f).setDuration(420)
                 .setInterpolator(new OvershootInterpolator(3f)).start();
     }
 
@@ -446,7 +527,10 @@ public class DialogMaker extends AppCompatActivity {
 
     private void refreshPreview() {
         if (!ready) return;
+        if (mode == 0) refreshDialogPreview(); else refreshToastPreview();
+    }
 
+    private void refreshDialogPreview() {
         // fundo escurecido como no app alvo
         previewFrame.setCardBackgroundColor(blend(PREVIEW_BG, Color.BLACK, cfg.dimPercent / 100f * 0.8f));
 
@@ -509,6 +593,31 @@ public class DialogMaker extends AppCompatActivity {
         LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) b.getLayoutParams();
         lp.leftMargin = spaced ? dp(cfg.buttonSpacing) : 0;
         b.setLayoutParams(lp);
+    }
+
+    private void refreshToastPreview() {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(tcfg.backgroundColor);
+        g.setCornerRadius(tcfg.cornerRadius * density);
+        if (tcfg.strokeWidth > 0) g.setStroke(Math.round(tcfg.strokeWidth * density), tcfg.strokeColor);
+        tvToast.setBackground(g);
+
+        tvToast.setText(tcfg.text);
+        tvToast.setTextColor(tcfg.textColor);
+        tvToast.setTextSize(TypedValue.COMPLEX_UNIT_SP, tcfg.textSize);
+        tvToast.setGravity(DialogConfig.textGravity(tcfg.textAlign));
+        int ph = dp(tcfg.paddingH), pv = dp(tcfg.paddingV);
+        tvToast.setPadding(ph, pv, ph, pv);
+
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) tvToast.getLayoutParams();
+        int gy;
+        switch (tcfg.gravity) {
+            case ToastConfig.GRAV_TOP: gy = Gravity.TOP | Gravity.CENTER_HORIZONTAL; break;
+            case ToastConfig.GRAV_CENTER: gy = Gravity.CENTER; break;
+            default: gy = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        }
+        lp.gravity = gy;
+        tvToast.setLayoutParams(lp);
     }
 
     // ================================================================== cores
@@ -590,8 +699,17 @@ public class DialogMaker extends AppCompatActivity {
         return null;
     }
 
+    private String validateToast() {
+        if (tcfg.text.trim().length() == 0) return "Preencha o texto do toast";
+        return null;
+    }
+
+    private static String stamp() {
+        return Long.toString(System.currentTimeMillis() / 1000L);
+    }
+
     private void export(final boolean patch) {
-        String err = validate();
+        String err = (mode == 0) ? validate() : validateToast();
         if (err != null) {
             Toast.makeText(this, err, Toast.LENGTH_SHORT).show();
             return;
@@ -603,12 +721,20 @@ public class DialogMaker extends AppCompatActivity {
             requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 1);
             return;
         }
-        Prefs.save(this, cfg);
         try {
-            SmaliGenerator gen = new SmaliGenerator(cfg);
-            String stamp = Long.toString(System.currentTimeMillis() / 1000L);
-            String name = (patch ? "Dialog_Patch_" : "Dialog_Zip_") + stamp + ".zip";
-            byte[] data = patch ? gen.buildPatch() : gen.buildZip();
+            byte[] data;
+            String name;
+            if (mode == 0) {
+                Prefs.save(this, cfg);
+                SmaliGenerator gen = new SmaliGenerator(cfg);
+                data = patch ? gen.buildPatch() : gen.buildZip();
+                name = (patch ? "Dialog_Patch_" : "Dialog_Zip_") + stamp() + ".zip";
+            } else {
+                Prefs.saveToast(this, tcfg);
+                ToastSmali gen = new ToastSmali(tcfg);
+                data = patch ? gen.buildPatch() : gen.buildZip();
+                name = (patch ? "Toast_Patch_" : "Toast_Zip_") + stamp() + ".zip";
+            }
             String where = Exporter.save(this, name, data);
             new MaterialAlertDialogBuilder(this)
                     .setTitle("Arquivo salvo")

@@ -1,4 +1,4 @@
-package botX.rahat.dialog;
+package com.ymods.dialogmaker;
 
 /**
  * Tudo o que o usuario configura no Dialog Maker.

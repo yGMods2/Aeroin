@@ -1,4 +1,4 @@
-package botX.rahat.dialog;
+package com.ymods.dialogmaker;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -8,13 +8,13 @@ import java.util.zip.ZipOutputStream;
 
 /**
  * Gera o codigo smali que mostra o dialog dentro de outro APK,
- * no mesmo formato do original: smali/botX/OoOo.smali + OoOo$1.smali,
+ * no mesmo formato do original: smali/dmx/Dlg.smali + Dlg$1.smali,
  * hook.txt (linha para colar no onCreate) e patch.txt (APK Editor).
  */
 public class SmaliGenerator {
 
-    public static final String PKG = "botX";
-    public static final String CLS = "OoOo";
+    public static final String PKG = "dmx";
+    public static final String CLS = "Dlg";
     public static final String TYPE = "L" + PKG + "/" + CLS + ";";
     public static final String LISTENER = "L" + PKG + "/" + CLS + "$1;";
     public static final String HOOK =
@@ -396,7 +396,7 @@ public class SmaliGenerator {
 
     // ------------------------------------------------------------------ zips
 
-    /** Zip simples: smali/botX/*.smali + hook.txt (o "Make Zip File" original). */
+    /** Zip simples: smali/dmx/*.smali + hook.txt (o "Make Zip File" original). */
     public byte[] buildZip() throws IOException {
         ByteArrayOutputStream bos = new ByteArrayOutputStream();
         ZipOutputStream zos = new ZipOutputStream(bos);

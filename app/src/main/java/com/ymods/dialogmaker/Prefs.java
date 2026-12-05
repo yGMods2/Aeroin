@@ -1,4 +1,4 @@
-package botX.rahat.dialog;
+package com.ymods.dialogmaker;
 
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -9,15 +9,25 @@ import java.lang.reflect.Modifier;
 /** Guarda a ultima configuracao para o usuario nao perder a personalizacao. */
 public final class Prefs {
 
-    private static final String NAME = "dialog_maker_config";
+    private static final String DIALOG = "dialog_maker_config";
+    private static final String TOAST = "toast_maker_config";
 
     private Prefs() {
     }
 
-    public static void save(Context ctx, DialogConfig cfg) {
-        SharedPreferences.Editor e = ctx.getSharedPreferences(NAME, 0).edit();
+    // ---- dialog (compatibilidade) ----
+    public static void save(Context ctx, DialogConfig cfg) { save(ctx, DIALOG, cfg); }
+    public static void load(Context ctx, DialogConfig cfg) { load(ctx, DIALOG, cfg); }
+
+    // ---- toast ----
+    public static void saveToast(Context ctx, ToastConfig cfg) { save(ctx, TOAST, cfg); }
+    public static void loadToast(Context ctx, ToastConfig cfg) { load(ctx, TOAST, cfg); }
+
+    // ---- generico (reflexao sobre os campos publicos) ----
+    public static void save(Context ctx, String name, Object cfg) {
+        SharedPreferences.Editor e = ctx.getSharedPreferences(name, 0).edit();
         try {
-            for (Field f : DialogConfig.class.getFields()) {
+            for (Field f : cfg.getClass().getFields()) {
                 if (Modifier.isStatic(f.getModifiers())) continue;
                 Class<?> t = f.getType();
                 if (t == String.class) e.putString(f.getName(), (String) f.get(cfg));
@@ -30,10 +40,10 @@ public final class Prefs {
         e.apply();
     }
 
-    public static void load(Context ctx, DialogConfig cfg) {
-        SharedPreferences p = ctx.getSharedPreferences(NAME, 0);
+    public static void load(Context ctx, String name, Object cfg) {
+        SharedPreferences p = ctx.getSharedPreferences(name, 0);
         try {
-            for (Field f : DialogConfig.class.getFields()) {
+            for (Field f : cfg.getClass().getFields()) {
                 if (Modifier.isStatic(f.getModifiers()) || !p.contains(f.getName())) continue;
                 Class<?> t = f.getType();
                 if (t == String.class) f.set(cfg, p.getString(f.getName(), (String) f.get(cfg)));
@@ -43,9 +53,5 @@ public final class Prefs {
             }
         } catch (IllegalAccessException | ClassCastException ignored) {
         }
-    }
-
-    public static void reset(Context ctx) {
-        ctx.getSharedPreferences(NAME, 0).edit().clear().apply();
     }
 }

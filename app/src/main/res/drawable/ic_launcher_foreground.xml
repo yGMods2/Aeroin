@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- balao de dialogo -->
+    <path android:fillColor="#FFFFFF" android:pathData="M34,30 L74,30 A10,10 0 0 1 84,40 L84,54 A10,10 0 0 1 74,64 L50,64 L40,74 L40,64 L34,64 A10,10 0 0 1 24,54 L24,40 A10,10 0 0 1 34,30 Z"/>
+    <!-- linhas de texto (na cor do fundo) -->
+    <path android:fillColor="#5E35B1" android:pathData="M34,41 L74,41 A2.5,2.5 0 0 1 74,46 L34,46 A2.5,2.5 0 0 1 34,41 Z"/>
+    <path android:fillColor="#5E35B1" android:pathData="M34,50 L62,50 A2.5,2.5 0 0 1 62,55 L34,55 A2.5,2.5 0 0 1 34,50 Z"/>
+    <!-- pill de toast -->
+    <path android:fillColor="#FFFFFF" android:pathData="M33,80 L75,80 A5,5 0 0 1 75,90 L33,90 A5,5 0 0 1 33,80 Z"/>
+</vector>
